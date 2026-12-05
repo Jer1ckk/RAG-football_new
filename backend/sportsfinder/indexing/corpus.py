@@ -57,6 +57,19 @@ def count_articles(connection, *, min_id: int | None = None, max_id: int | None 
         return cursor.fetchone()[0]
 
 
+def fetch_articles(connection, article_ids: list[int]) -> dict[int, Article]:
+    """Look up articles by id, e.g. to show titles for search hits."""
+    if not article_ids:
+        return {}
+    marks = ", ".join(["%s"] * len(article_ids))
+    with connection.cursor() as cursor:
+        cursor.execute(
+            f"SELECT id, title, content, published_at, source, url FROM articles WHERE id IN ({marks})",
+            list(article_ids),
+        )
+        return {row[0]: Article(*row) for row in cursor.fetchall()}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Inspect the article corpus in MySQL.")
     parser.add_argument("--count", action="store_true", help="Print the number of articles")
