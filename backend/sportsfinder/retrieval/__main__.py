@@ -15,10 +15,13 @@ def load(method: str, directory: Path):
     if method == "tfidf":
         from sportsfinder.retrieval.tfidf import TfidfRetriever
         return TfidfRetriever.load(directory)
+    if method == "bm25":
+        from sportsfinder.retrieval.bm25 import Bm25Retriever
+        return Bm25Retriever.load(directory)
     raise ValueError(f"Unknown method {method}")
 
 
-METHODS = ["tfidf"]
+METHODS = ["tfidf", "bm25"]
 
 
 def main() -> None:
