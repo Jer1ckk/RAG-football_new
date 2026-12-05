@@ -1,0 +1,13 @@
+{
+  "start_urls": ["https://sports.example.invalid/football/"],
+  "allowed_domains": ["sports.example.invalid"],
+  "category": "Football",
+  "selectors": {
+    "article_links": "a[data-article-link]::attr(href)",
+    "next_page": "a[data-next-page]::attr(href)",
+    "title": "[data-article-title]::text",
+    "description": "meta[name='description']::attr(content)",
+    "content": "[data-article-body] p ::text",
+    "date": "time[data-article-date]::attr(datetime)"
+  }
+}

@@ -1,0 +1,37 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+*.egg-info/
+.coverage
+htmlcov/
+
+# Secrets / local config
+.env
+.env.*
+!.env.example
+backend/config/*.local.json
+indexes/
+
+# Scrapy
+.scrapy/
+
+# Data (keep folder structure only)
+data/*/*
+!data/*/.gitkeep
+*.log
+
+# Claude Code local settings
+.claude/settings.local.json
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+
+*.md
+
+tasks/

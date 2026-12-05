@@ -1,0 +1,10 @@
+{
+  "listing_date_xpath": "../descendant::time[contains(concat(' ', normalize-space(@class), ' '), ' sn-card-meta__date ')]/@datetime",
+  "selectors": {
+    "article_links": ".sn-hub-cards a.single-news-card-media::attr(href)",
+    "title": ".sn-article-head > h1",
+    "content": ".single-news-text > p",
+    "date": "meta[property='article:published_time']::attr(content)",
+    "next_page": ".news-pagination .pagination a.page-link:contains('Next')::attr(href)"
+  }
+}

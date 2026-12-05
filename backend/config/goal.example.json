@@ -1,0 +1,11 @@
+{
+  "date_xpath": "self::time[not(starts-with(normalize-space(.), \"Last updated\"))]/@datetime",
+  "content_separator": "\n\n",
+  "selectors": {
+    "article_links": ".component-news-archive [data-testid=\"article-card\"] a[data-testid=\"card-title-url\"]::attr(href)",
+    "next_page": ".component-news-archive .component-paginator a:contains(\"Older\")::attr(href)",
+    "title": "h1.fco-original-headline__title, article.component-article h1",
+    "content": ".fco-original-slide-body .fco-json-rte-article-body > p, [data-testid=\"modular-article-content\"] .fco-json-rte-article-body > p, article.component-article .fco-json-rte-article-body > p, article.component-article .fco-article-body > p",
+    "date": ".fco-original-meta-info time, time.fco-article-intro-metadata__publication-date, article.component-article time.component-publish-date"
+  }
+}
