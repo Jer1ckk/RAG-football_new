@@ -1,6 +1,6 @@
 """Build search indexes from the MySQL corpus.
 
-    python -m sportsfinder.indexing build --method tfidf [--max-id N] [--out DIR]
+    python -m sportsfinder.indexing build --method {tfidf,bm25} [--max-id N] [--out DIR]
 """
 
 import argparse
@@ -19,7 +19,13 @@ def _tfidf():
     return TfidfRetriever
 
 
+def _bm25():
+    from sportsfinder.retrieval.bm25 import Bm25Retriever
+    return Bm25Retriever
+
+
 BUILDERS["tfidf"] = _tfidf
+BUILDERS["bm25"] = _bm25
 
 
 def build(method: str, out: Path, max_id: int | None) -> dict:

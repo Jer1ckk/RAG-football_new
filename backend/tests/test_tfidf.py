@@ -19,7 +19,8 @@ class TfidfTest(unittest.TestCase):
 
     def test_ranking(self):
         hits = self.retriever.search("salah injury", k=5)
-        # Doc 10 matches both terms; doc 13 only "salah". "injury" and "injured" share the stem "injur".
+        # Both docs match only "salah": the stemmer maps "injury" to "injuri" but "injured" to "injur".
+        # Doc 10 ranks first because it is shorter, so "salah" carries more of its weight.
         self.assertEqual([h.article_id for h in hits], [10, 13])
         self.assertEqual([h.rank for h in hits], [1, 2])
         self.assertGreater(hits[0].score, hits[1].score)
