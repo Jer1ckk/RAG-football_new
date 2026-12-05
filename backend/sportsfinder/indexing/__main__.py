@@ -2,7 +2,7 @@
 
     python -m sportsfinder.indexing inspect salah [--limit 10]
     python -m sportsfinder.indexing stats
-    python -m sportsfinder.indexing build --method {tfidf,bm25} [--max-id N] [--out DIR]
+    python -m sportsfinder.indexing build --method {tfidf,bm25,vector} [--max-id N] [--out DIR]
 """
 
 import argparse
@@ -28,9 +28,36 @@ def _bm25():
 
 BUILDERS["tfidf"] = _tfidf
 BUILDERS["bm25"] = _bm25
+BUILDERS["vector"] = None  # streamed and resumable, see build_vector()
 
 
-def build(method: str, out: Path, max_id: int | None) -> dict:
+def build_vector(out: Path, max_id: int | None, limit: int | None = None) -> dict:
+    """Embed article chunks into ChromaDB; rerunning continues where an interrupted build stopped."""
+    from itertools import islice
+
+    from sportsfinder.indexing.chunk import chunk_article
+    from sportsfinder.retrieval.vector import SentenceTransformerEmbedder, VectorRetriever, timed
+
+    retriever = VectorRetriever(out, SentenceTransformerEmbedder())
+    start_after = retriever.manifest()["max_article_id"]
+    if start_after:
+        print(f"Resuming after article id {start_after}")
+    connection = corpus.connect()
+    try:
+        articles = corpus.iter_articles(connection, min_id=start_after or None, max_id=max_id)
+        items = (
+            (a.id, chunk_article(a.id, a.title, a.content),
+             {"source": a.source, "published_ts": int(a.published_at.timestamp()) if a.published_at else 0})
+            for a in islice(articles, limit)
+        )
+        return retriever.add(items, progress=timed())
+    finally:
+        connection.close()
+
+
+def build(method: str, out: Path, max_id: int | None, limit: int | None = None) -> dict:
+    if method == "vector":
+        return build_vector(out, max_id, limit)
     retriever_class = BUILDERS[method]()
     connection = corpus.connect()
     try:
@@ -48,6 +75,7 @@ def main() -> None:
     b.add_argument("--method", choices=sorted(BUILDERS), required=True)
     b.add_argument("--max-id", type=int, help="Only index articles with id <= N (evaluation snapshot)")
     b.add_argument("--out", type=Path, help="Output directory (default: indexes/<method>)")
+    b.add_argument("--limit", type=int, help="vector only: embed at most N more articles (for a trial run)")
     i = sub.add_parser("inspect", help="Show df, idf and the posting list for a word (TF-IDF index)")
     i.add_argument("word")
     i.add_argument("--limit", type=int, default=10)
@@ -61,8 +89,8 @@ def main() -> None:
 
     out = args.out or INDEX_DIR / args.method
     started = time.perf_counter()
-    manifest = build(args.method, out, args.max_id)
-    size_mb = sum(f.stat().st_size for f in out.iterdir()) / 1e6
+    manifest = build(args.method, out, args.max_id, args.limit)
+    size_mb = sum(f.stat().st_size for f in out.rglob("*") if f.is_file()) / 1e6
     print(f"Built {args.method}: {manifest['count']} articles, max id {manifest['max_article_id']}, "
           f"{time.perf_counter() - started:.1f}s, {size_mb:.1f} MB at {out}")
     for key, value in manifest.items():

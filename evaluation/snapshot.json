@@ -1,0 +1,8 @@
+{
+  "max_article_id": 51421,
+  "articles": 51421,
+  "published_from": "2025-04-11",
+  "published_to": "2026-11-26",
+  "frozen_at": "2026-12-05",
+  "note": "Evaluation indexes must be built with --max-id 51421 so qrels stay valid as the corpus grows."
+}

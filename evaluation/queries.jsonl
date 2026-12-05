@@ -1,0 +1,40 @@
+{"id": "q01", "type": "entity", "query": "Mohamed Salah injury", "need": "Articles reporting an injury to Mohamed Salah, its severity or his recovery."}
+{"id": "q02", "type": "entity", "query": "Kylian Mbappe injury return", "need": "News about Mbappe being injured and when he returns for Real Madrid."}
+{"id": "q03", "type": "entity", "query": "Harry Kane future Bayern Munich", "need": "Discussion of whether Harry Kane stays at or leaves Bayern Munich."}
+{"id": "q04", "type": "entity", "query": "Endrick loan move", "need": "Endrick leaving Real Madrid on loan, clubs interested or a completed loan."}
+{"id": "q05", "type": "entity", "query": "Erling Haaland goals Manchester City", "need": "Haaland scoring for Manchester City or his goal records."}
+{"id": "q06", "type": "entity", "query": "Kobbie Mainoo criticism", "need": "Pundits or coaches criticising or doubting Kobbie Mainoo."}
+{"id": "q07", "type": "entity", "query": "Benjamin Sesko transfer", "need": "Clubs pursuing or signing Benjamin Sesko."}
+{"id": "q08", "type": "entity", "query": "Viktor Gyokeres Arsenal", "need": "Gyokeres's transfer to or performances for Arsenal."}
+{"id": "q09", "type": "entity", "query": "Ruben Amorim Manchester United pressure", "need": "Ruben Amorim under pressure, criticised or at risk of the sack at Manchester United."}
+{"id": "q10", "type": "entity", "query": "Hansi Flick Barcelona tactics", "need": "Hansi Flick's tactical approach or decisions at Barcelona."}
+{"id": "q11", "type": "event", "query": "Champions League final", "need": "The Champions League final itself: the match, result, build-up or players in it."}
+{"id": "q12", "type": "event", "query": "Club World Cup", "need": "The FIFA Club World Cup tournament, its matches or participating clubs."}
+{"id": "q13", "type": "event", "query": "World Cup 2026 squad announcement", "need": "A national team naming its squad for the 2026 World Cup."}
+{"id": "q14", "type": "event", "query": "Women's FA Cup draw", "need": "The draw for a round of the Women's FA Cup."}
+{"id": "q15", "type": "event", "query": "Liverpool vs Manchester City result", "need": "Report or reaction to a Liverpool v Manchester City match."}
+{"id": "q16", "type": "event", "query": "Arsenal draw with Brighton red card", "need": "Arsenal's draw with Brighton involving a red card."}
+{"id": "q17", "type": "event", "query": "Palace points deduction substitution breach", "need": "Crystal Palace docked points for a substitution rule breach."}
+{"id": "q18", "type": "event", "query": "Morocco win title", "need": "Morocco winning a tournament or title."}
+{"id": "q19", "type": "event", "query": "Premier League title race", "need": "Which teams are competing for the Premier League title and how the race stands."}
+{"id": "q20", "type": "event", "query": "Ballon d'Or winner", "need": "Who won the Ballon d'Or, or the ceremony and its result."}
+{"id": "q21", "type": "topical", "query": "manager sacked after poor run of results", "need": "A club dismissing its head coach because of bad results."}
+{"id": "q22", "type": "topical", "query": "player suffers ACL injury out for season", "need": "A player suffering an ACL (cruciate ligament) injury with a long absence."}
+{"id": "q23", "type": "topical", "query": "record transfer fee", "need": "A transfer described as a club or league record fee."}
+{"id": "q24", "type": "topical", "query": "Saudi Pro League signing from Europe", "need": "A player moving from a European club to a Saudi Pro League club."}
+{"id": "q25", "type": "topical", "query": "young academy player makes first team debut", "need": "A youth or academy player debuting for the senior team."}
+{"id": "q26", "type": "topical", "query": "VAR controversy penalty decision", "need": "Controversy over a VAR or penalty decision in a match."}
+{"id": "q27", "type": "topical", "query": "racist abuse of players", "need": "Players receiving racist abuse and the response to it."}
+{"id": "q28", "type": "topical", "query": "fans boo their own player", "need": "Supporters booing a player from their own team."}
+{"id": "q29", "type": "topical", "query": "goalkeeper mistake costs team", "need": "A goalkeeper error that led to a goal or result against his team."}
+{"id": "q30", "type": "topical", "query": "financial fair play rules breach", "need": "A club breaking or charged under financial / profitability and sustainability rules."}
+{"id": "q31", "type": "semantic", "query": "coach lost his job", "need": "A head coach or manager being dismissed (no keyword 'sacked' in the query)."}
+{"id": "q32", "type": "semantic", "query": "keeper blunder", "need": "A goalkeeper making a costly error (tests synonyms: keeper = goalkeeper, blunder = mistake)."}
+{"id": "q33", "type": "semantic", "query": "knee ligament tear", "need": "A player tearing a knee ligament such as the ACL or MCL."}
+{"id": "q34", "type": "semantic", "query": "striker joins on a free after contract expires", "need": "A forward signing as a free agent after his contract ran out."}
+{"id": "q35", "type": "semantic", "query": "teenage wonderkid", "need": "Profiles or news about an exceptionally talented teenage player."}
+{"id": "q36", "type": "time", "query": "January transfer window deals", "need": "Transfers done or planned in a January window."}
+{"id": "q37", "type": "time", "query": "summer transfer deadline day", "need": "Deals or news on the final day of a summer transfer window."}
+{"id": "q38", "type": "time", "query": "Premier League opening weekend", "need": "Matches or previews of the first round of a Premier League season."}
+{"id": "q39", "type": "time", "query": "end of season awards player of the year", "need": "End-of-season player of the year awards."}
+{"id": "q40", "type": "time", "query": "pre-season friendly tour", "need": "Clubs' pre-season friendlies or summer tours."}

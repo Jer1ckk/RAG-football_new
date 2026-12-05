@@ -18,8 +18,10 @@ class FakeCursor:
     def execute(self, sql, params):
         self.executed.append((sql, params))
 
-    def __iter__(self):
-        return iter(self.rows)
+    def fetchall(self):
+        sql, params = self.executed[-1]
+        rows = [r for r in self.rows if "id > %s" not in sql or r[0] > params[0]]
+        return rows[: params[-1]] if "LIMIT" in sql else rows
 
     def fetchone(self):
         return (len(self.rows),)
@@ -28,10 +30,8 @@ class FakeCursor:
 class FakeConnection:
     def __init__(self, rows):
         self.cursor_obj = FakeCursor(rows)
-        self.cursor_classes = []
 
-    def cursor(self, cursor_class=None):
-        self.cursor_classes.append(cursor_class)
+    def cursor(self):
         return self.cursor_obj
 
 
@@ -42,22 +42,26 @@ ROWS = [
 
 
 class CorpusTest(unittest.TestCase):
-    def test_iter_articles_streams_with_server_side_cursor(self):
-        connection = FakeConnection(ROWS)
-        articles = list(corpus.iter_articles(connection))
+    def test_iter_articles_pages_by_id(self):
+        rows = [(i, f"T{i}", "body", None, "goal", f"https://a/{i}") for i in range(1, 6)]
+        connection = FakeConnection(rows)
+        articles = list(corpus.iter_articles(connection, page_size=2))
+        self.assertEqual([a.id for a in articles], [1, 2, 3, 4, 5])
+        params = [p for _, p in connection.cursor_obj.executed]
+        self.assertEqual(params, [[2], [2, 2], [4, 2]])  # each page continues after the last id
+        self.assertIn("ORDER BY id LIMIT %s", connection.cursor_obj.executed[0][0])
+
+    def test_iter_articles_fields(self):
+        articles = list(corpus.iter_articles(FakeConnection(ROWS)))
         self.assertEqual([a.id for a in articles], [1, 2])
         self.assertIsNone(articles[1].published_at)
-        self.assertIs(connection.cursor_classes[0], corpus.pymysql.cursors.SSCursor)
-        sql, params = connection.cursor_obj.executed[0]
-        self.assertIn("ORDER BY id", sql)
-        self.assertEqual(params, [])
 
     def test_id_bounds(self):
         connection = FakeConnection([])
         list(corpus.iter_articles(connection, min_id=10, max_id=20))
         sql, params = connection.cursor_obj.executed[0]
         self.assertIn("WHERE id > %s AND id <= %s", sql)
-        self.assertEqual(params, [10, 20])
+        self.assertEqual(params, [10, 20, 1000])
 
     def test_count(self):
         self.assertEqual(corpus.count_articles(FakeConnection(ROWS), max_id=5), 2)

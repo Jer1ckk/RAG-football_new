@@ -6,7 +6,6 @@ from dataclasses import dataclass
 from datetime import datetime
 
 import pymysql
-import pymysql.cursors
 
 from sportsfinder.config import database_settings
 
@@ -40,14 +39,26 @@ def _where(min_id: int | None, max_id: int | None) -> tuple[str, list[int]]:
     return (" WHERE " + " AND ".join(clauses) if clauses else ""), params
 
 
-def iter_articles(connection, *, min_id: int | None = None, max_id: int | None = None) -> Iterator[Article]:
-    """Stream articles in id order with a server-side cursor; min_id is exclusive, max_id inclusive."""
-    where, params = _where(min_id, max_id)
-    sql = f"SELECT id, title, content, published_at, source, url FROM articles{where} ORDER BY id"
-    with connection.cursor(pymysql.cursors.SSCursor) as cursor:
-        cursor.execute(sql, params)
-        for row in cursor:
+def iter_articles(
+    connection, *, min_id: int | None = None, max_id: int | None = None, page_size: int = 1000
+) -> Iterator[Article]:
+    """Yield articles in id order, one page at a time; min_id is exclusive, max_id inclusive.
+
+    Each page is a separate short query (keyset pagination on id), so slow consumers such as
+    the embedding step never hold a long-running MySQL read open.
+    """
+    after = min_id
+    while True:
+        where, params = _where(after, max_id)
+        sql = f"SELECT id, title, content, published_at, source, url FROM articles{where} ORDER BY id LIMIT %s"
+        with connection.cursor() as cursor:
+            cursor.execute(sql, [*params, page_size])
+            rows = cursor.fetchall()
+        for row in rows:
             yield Article(*row)
+        if len(rows) < page_size:
+            return
+        after = rows[-1][0]
 
 
 def count_articles(connection, *, min_id: int | None = None, max_id: int | None = None) -> int:
