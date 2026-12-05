@@ -1,5 +1,7 @@
-"""Build search indexes from the MySQL corpus.
+"""Build and inspect search indexes from the MySQL corpus.
 
+    python -m sportsfinder.indexing inspect salah [--limit 10]
+    python -m sportsfinder.indexing stats
     python -m sportsfinder.indexing build --method {tfidf,bm25} [--max-id N] [--out DIR]
 """
 
@@ -46,7 +48,16 @@ def main() -> None:
     b.add_argument("--method", choices=sorted(BUILDERS), required=True)
     b.add_argument("--max-id", type=int, help="Only index articles with id <= N (evaluation snapshot)")
     b.add_argument("--out", type=Path, help="Output directory (default: indexes/<method>)")
+    i = sub.add_parser("inspect", help="Show df, idf and the posting list for a word (TF-IDF index)")
+    i.add_argument("word")
+    i.add_argument("--limit", type=int, default=10)
+    sub.add_parser("stats", help="Show vocabulary and posting statistics (TF-IDF index)")
     args = parser.parse_args()
+
+    if args.command == "inspect":
+        return inspect_word(args.word, args.limit)
+    if args.command == "stats":
+        return print_stats()
 
     out = args.out or INDEX_DIR / args.method
     started = time.perf_counter()
@@ -57,6 +68,42 @@ def main() -> None:
     for key, value in manifest.items():
         if key not in {"method", "count", "max_article_id"}:
             print(f"  {key}: {value}")
+
+
+def inspect_word(word: str, limit: int) -> None:
+    from sportsfinder.indexing.inspect import term_info
+    from sportsfinder.retrieval.tfidf import TfidfRetriever
+
+    info = term_info(TfidfRetriever.load(INDEX_DIR / "tfidf"), word, limit)
+    if info is None:
+        print(f'"{word}" is not a single index term (stopword, too short, or several words).')
+        return
+    print(f'"{info.query}" -> term "{info.term}": df = {info.df}, idf = {info.idf:.4f}')
+    if not info.postings:
+        return
+    connection = corpus.connect()
+    try:
+        articles = corpus.fetch_articles(connection, [p.article_id for p in info.postings])
+    finally:
+        connection.close()
+    from sportsfinder.indexing.preprocess import DEFAULT_ANALYZER, document_text
+    print(f"Top {len(info.postings)} postings by TF-IDF weight:")
+    print("  article    tf  length  weight  title")
+    for p in info.postings:
+        a = articles.get(p.article_id)
+        tf = DEFAULT_ANALYZER(document_text(a.title, a.content)).count(info.term) if a else 0
+        print(f"  {p.article_id:>7} {tf:>5} {p.doc_length:>7}  {p.weight:.4f}  {(a.title if a else '?')[:70]}")
+
+
+def print_stats() -> None:
+    from sportsfinder.indexing.inspect import index_stats
+    from sportsfinder.retrieval.tfidf import TfidfRetriever
+
+    stats = index_stats(TfidfRetriever.load(INDEX_DIR / "tfidf"))
+    for key, value in stats.items():
+        if key != "most_common_terms":
+            print(f"{key}: {value:,.1f}" if isinstance(value, float) else f"{key}: {value:,}")
+    print("most common terms (df):", ", ".join(f"{t} ({d:,})" for t, d in stats["most_common_terms"]))
 
 
 if __name__ == "__main__":
