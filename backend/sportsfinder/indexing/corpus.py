@@ -1,0 +1,79 @@
+"""Read articles from MySQL, the source of truth for every index."""
+
+import argparse
+from collections.abc import Iterator
+from dataclasses import dataclass
+from datetime import datetime
+
+import pymysql
+import pymysql.cursors
+
+from sportsfinder.config import database_settings
+
+
+@dataclass(frozen=True)
+class Article:
+    id: int
+    title: str
+    content: str
+    published_at: datetime | None
+    source: str
+    url: str
+
+
+def connect() -> pymysql.connections.Connection:
+    s = database_settings()
+    return pymysql.connect(
+        host=s.host, port=s.port, user=s.user, password=s.password, database=s.name,
+        charset="utf8mb4", init_command="SET SESSION time_zone = '+00:00'",
+    )
+
+
+def _where(min_id: int | None, max_id: int | None) -> tuple[str, list[int]]:
+    clauses, params = [], []
+    if min_id is not None:
+        clauses.append("id > %s")
+        params.append(min_id)
+    if max_id is not None:
+        clauses.append("id <= %s")
+        params.append(max_id)
+    return (" WHERE " + " AND ".join(clauses) if clauses else ""), params
+
+
+def iter_articles(connection, *, min_id: int | None = None, max_id: int | None = None) -> Iterator[Article]:
+    """Stream articles in id order with a server-side cursor; min_id is exclusive, max_id inclusive."""
+    where, params = _where(min_id, max_id)
+    sql = f"SELECT id, title, content, published_at, source, url FROM articles{where} ORDER BY id"
+    with connection.cursor(pymysql.cursors.SSCursor) as cursor:
+        cursor.execute(sql, params)
+        for row in cursor:
+            yield Article(*row)
+
+
+def count_articles(connection, *, min_id: int | None = None, max_id: int | None = None) -> int:
+    where, params = _where(min_id, max_id)
+    with connection.cursor() as cursor:
+        cursor.execute(f"SELECT COUNT(*) FROM articles{where}", params)
+        return cursor.fetchone()[0]
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Inspect the article corpus in MySQL.")
+    parser.add_argument("--count", action="store_true", help="Print the number of articles")
+    parser.add_argument("--head", type=int, metavar="N", help="Print the first N titles")
+    args = parser.parse_args()
+    connection = connect()
+    try:
+        if args.count or not args.head:
+            print(count_articles(connection))
+        if args.head:
+            for i, article in enumerate(iter_articles(connection)):
+                if i >= args.head:
+                    break
+                print(article.id, article.published_at, article.source, article.title[:80], sep=" | ")
+    finally:
+        connection.close()
+
+
+if __name__ == "__main__":
+    main()

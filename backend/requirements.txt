@@ -2,3 +2,5 @@ Scrapy>=2.13,<3
 pandas>=2.2,<4
 PyMySQL[rsa]>=1.1,<2
 python-dotenv>=1,<2
+scikit-learn>=1.5,<2
+PyStemmer>=2.2,<4
