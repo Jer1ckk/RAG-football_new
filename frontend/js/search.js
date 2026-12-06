@@ -10,6 +10,7 @@ const template = document.getElementById("result-template");
 const answerBox = document.getElementById("answer");
 const answerText = document.getElementById("answer-text");
 const answerNote = document.getElementById("answer-note");
+const answerStale = document.getElementById("answer-stale");
 const freshBox = document.getElementById("fresh");
 const freshList = document.getElementById("fresh-list");
 
@@ -90,8 +91,11 @@ function showAnswer(data) {
     renderAnswer(data.answer);
     const seconds = (data.took_ms / 1000).toFixed(1);
     answerNote.textContent = `Written by ${data.model} from the top ${data.sources.length} results, in ${seconds} s. Check the cited articles before relying on it.`;
+    answerStale.textContent = data.stale_note ?? "";
+    answerStale.hidden = !data.stale_note;
   } else {
     answerBox.classList.add("failed");
+    answerStale.hidden = true;
     answerText.textContent = "No answer could be written.";
     answerNote.textContent = `The language model is unavailable: ${data.error}. The search results below are unaffected. To use a local model, install Ollama and run “ollama pull qwen3:8b”.`;
   }
@@ -151,6 +155,7 @@ async function search({ push = true, ask = false } = {}) {
       answerText.classList.add("pending");
       answerText.textContent = "Reading the top 5 articles and writing an answer. A local model can take 10 to 30 seconds.";
       answerNote.textContent = "";
+      answerStale.hidden = true;
       list.hidden = true;
       setStatus("");
       const response = await fetch("/api/ask", {

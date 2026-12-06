@@ -489,3 +489,13 @@ kbd {
 }
 .hc-nav button:disabled { opacity: 0.4; cursor: default; }
 .hc-nav #next-open { background: var(--pitch); color: var(--chalk); border-color: var(--pitch); }
+
+.answer-stale {
+  margin: 0 0 0.6rem;
+  padding: 0.45rem 0.75rem;
+  font-weight: 600;
+  font-size: var(--step--1);
+  color: #7A4B00;
+  background: #FBEFD0;
+  border-radius: 4px;
+}

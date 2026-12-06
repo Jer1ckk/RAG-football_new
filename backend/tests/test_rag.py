@@ -27,10 +27,13 @@ class FakeLLM:
 
 class AnswerTest(unittest.TestCase):
     def test_prompt_contains_numbered_dated_passages(self):
-        system, user = build_prompt("Is Salah injured?", SOURCES)
+        from datetime import date
+
+        system, user = build_prompt("Is Salah injured?", SOURCES, today=date(2026, 12, 6))
         self.assertIn("ONLY the numbered news passages", system.content)
+        self.assertIn("Today is 6 December 2026.", system.content)
         self.assertIn("[1] Salah injured (GOAL, 25 April 2026)\nSalah hurt his hamstring.", user.content)
-        self.assertTrue(user.content.endswith("Question: Is Salah injured?"))
+        self.assertTrue(user.content.endswith("Question (asked on 6 December 2026; give dates for anything that can change): Is Salah injured?"))
 
     def test_citations_kept_and_invalid_dropped(self):
         text, cited = clean_citations("He was hurt [1] but is back [2, 7]. Rumour [9].", {1, 2})
@@ -54,6 +57,18 @@ class AnswerTest(unittest.TestCase):
         llm = FakeLLM("should not be called")
         self.assertIn("do not answer", answer_question("?", [], llm).text)
         self.assertIsNone(llm.messages)
+
+
+class StalenessTest(unittest.TestCase):
+    def test_note_only_when_newest_cited_article_is_old(self):
+        from datetime import date
+
+        from sportsfinder.rag.answer import staleness_note
+
+        note = staleness_note(SOURCES, [1, 2], today=date(2026, 12, 6))
+        self.assertEqual(note, "The newest article this answer uses is from 2 May 2026 (7 months ago). It may be out of date.")
+        self.assertIsNone(staleness_note(SOURCES, [2], today=date(2026, 5, 6)))  # 4 days old
+        self.assertIsNone(staleness_note(SOURCES, [], today=date(2026, 12, 6)))  # nothing cited (refusal)
 
 
 class ProviderTest(unittest.TestCase):
