@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SportsFinder: football news search</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="band">
+    <div class="band-inner">
+      <a class="brand" href="./">SportsFinder</a>
+      <p class="tagline">Search <span id="article-count">51,421</span> football news articles from GOAL and SoccerNews.</p>
+
+      <form id="search-form" class="search" role="search">
+        <label for="q" class="visually-hidden">Search football news</label>
+        <input id="q" name="q" type="search" autocomplete="off" required maxlength="300"
+               placeholder="Try “salah injury” or “keeper blunder”">
+        <button type="submit">Search</button>
+      </form>
+
+      <div class="controls">
+        <fieldset class="methods">
+          <legend class="visually-hidden">Retrieval method</legend>
+          <input type="radio" name="method" id="m-hybrid" value="hybrid" checked>
+          <label for="m-hybrid" title="BM25 and vector results combined with Reciprocal Rank Fusion">Hybrid</label>
+          <input type="radio" name="method" id="m-bm25" value="bm25">
+          <label for="m-bm25" title="Keyword ranking with term-frequency saturation and length normalization">BM25</label>
+          <input type="radio" name="method" id="m-tfidf" value="tfidf">
+          <label for="m-tfidf" title="Keyword ranking by cosine similarity of TF-IDF vectors">TF-IDF</label>
+          <input type="radio" name="method" id="m-vector" value="vector">
+          <label for="m-vector" title="Meaning-based search with bge-small embeddings in ChromaDB">Vector</label>
+        </fieldset>
+        <label class="toggle">
+          <input type="checkbox" id="recency" name="recency">
+          <span>Prefer recent articles</span>
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main class="results-area">
+    <p id="status" class="status" aria-live="polite"></p>
+
+    <section id="empty" class="empty">
+      <h2>Not sure where to start?</h2>
+      <p>These queries show where the methods differ. Run one, then switch method to compare.</p>
+      <ul class="examples">
+        <li><button type="button" data-q="Mohamed Salah injury">Mohamed Salah injury</button></li>
+        <li><button type="button" data-q="keeper blunder">keeper blunder</button></li>
+        <li><button type="button" data-q="coach lost his job">coach lost his job</button></li>
+        <li><button type="button" data-q="Champions League final">Champions League final</button></li>
+        <li><button type="button" data-q="January transfer window deals">January transfer window deals</button></li>
+      </ul>
+    </section>
+
+    <ol id="results" class="results" hidden></ol>
+  </main>
+
+  <footer class="foot">
+    <p id="index-info">Loading index details…</p>
+  </footer>
+
+  <template id="result-template">
+    <li class="result">
+      <span class="rank"></span>
+      <div class="body">
+        <h3 class="title"><a target="_blank" rel="noopener"></a></h3>
+        <p class="meta"><span class="source"></span> <time></time></p>
+        <p class="snippet"></p>
+        <div class="score" aria-hidden="true"><span class="bar"></span></div>
+        <p class="score-text"></p>
+      </div>
+    </li>
+  </template>
+
+  <script src="js/search.js" type="module"></script>
+</body>
+</html>
