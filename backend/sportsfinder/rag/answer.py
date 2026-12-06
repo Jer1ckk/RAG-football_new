@@ -2,7 +2,7 @@
 
 import re
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 
 from sportsfinder.rag.providers import LLM, LLMError, Message
 
@@ -16,7 +16,9 @@ Rules:
 - If the passages answer the question only in part, give what they support and say briefly what they do not cover.
 - Never answer from your own knowledge, even for simple facts. If the question is not about football or the passages are unrelated to it, reply exactly: "The articles found do not answer this question."
 - Only if the passages contain nothing relevant to the question, reply exactly: "The articles found do not answer this question."
-- Passages have publication dates. When they disagree, prefer the most recent and mention the date.
+- Today is {today}. The passages are news reports from the past, each with its publication date.
+- Describe any situation that can change (injuries, form, jobs, transfers, standings) as of the date of the report that states it, e.g. "As of 28 June 2026, ...", never as if it is true today.
+- When passages disagree, prefer the most recent one and mention its date.
 - Answer in 2 to 5 sentences of plain English. No headings, no lists, no preamble."""
 
 
@@ -31,6 +33,22 @@ class Source:
     passage: str
 
 
+STALE_AFTER_DAYS = 7
+
+
+def staleness_note(sources: list[Source], cited: list[int], today: date | None = None) -> str | None:
+    """A warning when even the newest article the answer relies on is old (computed, not left to the LLM)."""
+    used = [s for s in sources if s.number in cited and s.published_at] if cited else []
+    if not used:
+        return None
+    newest = max(s.published_at for s in used)
+    days = ((today or date.today()) - newest.date()).days
+    if days <= STALE_AFTER_DAYS:
+        return None
+    age = f"{days // 30} months" if days >= 60 else f"{days} days"
+    return f"The newest article this answer uses is from {newest.day} {newest:%B %Y} ({age} ago). It may be out of date."
+
+
 @dataclass
 class Answer:
     text: str | None  # None when the LLM was unavailable
@@ -38,15 +56,18 @@ class Answer:
     cited: list[int] = field(default_factory=list)  # source numbers the answer actually cites
     model: str | None = None
     error: str | None = None
+    stale_note: str | None = None
 
 
-def build_prompt(question: str, sources: list[Source]) -> list[Message]:
+def build_prompt(question: str, sources: list[Source], today: date | None = None) -> list[Message]:
     blocks = []
     for s in sources:
-        date = s.published_at.strftime("%d %B %Y") if s.published_at else "date unknown"
-        blocks.append(f"[{s.number}] {s.title} ({s.source}, {date})\n{s.passage}")
-    user = "Passages:\n\n" + "\n\n".join(blocks) + f"\n\nQuestion: {question}"
-    return [Message("system", SYSTEM_PROMPT), Message("user", user)]
+        published = s.published_at.strftime("%d %B %Y") if s.published_at else "date unknown"
+        blocks.append(f"[{s.number}] {s.title} ({s.source}, {published})\n{s.passage}")
+    today = today or date.today()
+    user = ("Passages:\n\n" + "\n\n".join(blocks)
+            + f"\n\nQuestion (asked on {today.day} {today:%B %Y}; give dates for anything that can change): {question}")
+    return [Message("system", SYSTEM_PROMPT.format(today=f"{today.day} {today:%B %Y}")), Message("user", user)]
 
 
 def clean_citations(text: str, valid: set[int]) -> tuple[str, list[int]]:
@@ -73,4 +94,4 @@ def answer_question(question: str, sources: list[Source], llm: LLM) -> Answer:
     except LLMError as error:
         return Answer(None, sources, error=str(error))
     text, cited = clean_citations(raw, {s.number for s in sources})
-    return Answer(text, sources, cited, model=llm.name)
+    return Answer(text, sources, cited, model=llm.name, stale_note=staleness_note(sources, cited))

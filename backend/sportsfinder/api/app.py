@@ -92,6 +92,18 @@ def snippet(text: str, words: int = SNIPPET_WORDS) -> str:
     return " ".join(parts[:words]) + (" …" if len(parts) > words else "")
 
 
+def fuse_rankings(rankings: list[list[dict]], k: int = 60) -> list[dict]:
+    """Reciprocal Rank Fusion of result lists; ranks are renumbered and scores become RRF scores."""
+    scores: dict[int, float] = {}
+    rows: dict[int, dict] = {}
+    for ranking in rankings:
+        for r in ranking:
+            scores[r["article_id"]] = scores.get(r["article_id"], 0.0) + 1 / (k + r["rank"])
+            rows.setdefault(r["article_id"], r)
+    ordered = sorted(scores, key=lambda a: (-scores[a], a))
+    return [{**rows[a], "rank": i, "score": round(scores[a], 4)} for i, a in enumerate(ordered, 1)]
+
+
 def distinct_by_title(results: list[dict]) -> list[dict]:
     """Drop re-published copies (same title, different id) so each passage adds new information."""
     seen, kept = set(), []
@@ -227,6 +239,13 @@ def create_app(engine_factory: Callable[[], SearchEngine] = load_engine, refresh
         e = engine()
         started = time.perf_counter()
         results, articles, search_ms = run_search(body.q, body.method, RAG_DEPTH, body.recency)
+        if not body.recency and e.recency is not None:
+            # Answers must not present old news as current, so fuse the relevance ranking with the
+            # recency-boosted one (RRF): relevant recent articles rise, key older ones stay.
+            recent, recent_articles, recent_ms = run_search(body.q, body.method, RAG_DEPTH, True)
+            results = fuse_rankings([results, recent])[:RAG_DEPTH]
+            articles = {**articles, **recent_articles}
+            search_ms += recent_ms
         top = distinct_by_title(results)[:RAG_SOURCES]
         ids = [r["article_id"] for r in top]
         passages = e.passages(body.q, ids) if e.passages else {}
@@ -243,13 +262,15 @@ def create_app(engine_factory: Callable[[], SearchEngine] = load_engine, refresh
         except LLMError as error:
             llm, setup_error = None, str(error)
         if llm is None:
-            answer_text, cited, model, error = None, [], None, setup_error
+            answer_text, cited, model, error, stale_note = None, [], None, setup_error, None
         else:
             answer = answer_question(body.q, sources, llm)
             answer_text, cited, model, error = answer.text, answer.cited, answer.model, answer.error
+            stale_note = answer.stale_note
         return {
             "query": body.q, "method": body.method, "recency": body.recency,
-            "answer": answer_text, "cited": cited, "model": model, "error": error,
+            "ranking": "recency only" if body.recency else ("relevance + recency (RRF)" if e.recency else "relevance"),
+            "answer": answer_text, "cited": cited, "model": model, "error": error, "stale_note": stale_note,
             "sources": [s.number for s in sources],
             "took_ms": round((time.perf_counter() - started) * 1000, 1), "search_ms": round(search_ms, 1),
             "results": results, **freshness(body.q, results),

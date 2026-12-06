@@ -152,6 +152,17 @@ class ReloadTest(unittest.TestCase):
             self.assertEqual(len(built), 2)
 
 
+class FuseTest(unittest.TestCase):
+    def test_fuse_rankings(self):
+        from sportsfinder.api.app import fuse_rankings
+
+        a = [{"article_id": 1, "rank": 1}, {"article_id": 2, "rank": 2}]
+        b = [{"article_id": 3, "rank": 1}, {"article_id": 2, "rank": 2}]
+        fused = fuse_rankings([a, b])
+        self.assertEqual([r["article_id"] for r in fused], [2, 1, 3])  # in both lists beats top of one
+        self.assertEqual([r["rank"] for r in fused], [1, 2, 3])
+
+
 class SnippetTest(unittest.TestCase):
     def test_snippet(self):
         self.assertEqual(snippet("a b c", 5), "a b c")
