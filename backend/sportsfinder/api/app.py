@@ -6,6 +6,8 @@
 
 import csv
 import json
+import re
+import threading
 import time
 from collections.abc import Callable
 from contextlib import asynccontextmanager
@@ -15,6 +17,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
 
 from sportsfinder.config import INDEX_DIR, PROJECT_ROOT
 from sportsfinder.indexing.corpus import Article
@@ -23,6 +26,10 @@ from sportsfinder.retrieval.base import Retriever
 FRONTEND_DIR = PROJECT_ROOT / "frontend"
 RESULTS_DIR = PROJECT_ROOT / "evaluation" / "results"
 SNIPPET_WORDS = 45
+RELOAD_CHECK_SECONDS = 10  # how often requests check whether the indexes changed on disk
+RAG_SOURCES = 8   # passages given to the LLM
+RAG_DEPTH = 15    # results searched to find them
+PASSAGE_WORDS = 300
 
 ArticleLookup = Callable[[list[int]], dict[int, Article]]
 
@@ -37,7 +44,13 @@ class SearchEngine:
     index_dir: Path = INDEX_DIR
     results_dir: Path = RESULTS_DIR
     recency: Callable[[Retriever], Retriever] | None = None
+    # (question, article ids) -> best passage per article; None falls back to the article opening
+    passages: Callable[[str, list[int]], dict[int, str]] | None = None
+    llm_factory: Callable[[], object] | None = None  # builds the LLM per request, so .env edits apply
     loaded_at: datetime = field(default_factory=datetime.now)
+    # Returns something that changes when the index files change (manifest times); None = never reload.
+    version: Callable[[], object] | None = None
+    loaded_version: object = None
 
 
 def load_engine() -> SearchEngine:
@@ -56,11 +69,21 @@ def load_engine() -> SearchEngine:
         finally:
             connection.close()
 
+    from sportsfinder.rag.providers import llm_from_env
+
+    def version() -> tuple:
+        return tuple((INDEX_DIR / m / "manifest.json").stat().st_mtime_ns
+                     if (INDEX_DIR / m / "manifest.json").exists() else 0 for m in ("tfidf", "bm25", "vector"))
+
     return SearchEngine(
+        version=version,
+        loaded_version=version(),
         retrievers=retrievers,
         articles=articles,
         tfidf=retrievers["tfidf"],
         recency=lambda inner: RecencyRetriever(inner, published_lookup),
+        passages=retrievers["vector"].best_passages,
+        llm_factory=llm_from_env,
     )
 
 
@@ -69,24 +92,55 @@ def snippet(text: str, words: int = SNIPPET_WORDS) -> str:
     return " ".join(parts[:words]) + (" …" if len(parts) > words else "")
 
 
-def create_app(engine_factory: Callable[[], SearchEngine] = load_engine) -> FastAPI:
+def distinct_by_title(results: list[dict]) -> list[dict]:
+    """Drop re-published copies (same title, different id) so each passage adds new information."""
+    seen, kept = set(), []
+    for r in results:
+        key = re.sub(r"\W+", " ", r["title"].lower()).strip()
+        if key not in seen:
+            seen.add(key)
+            kept.append(r)
+    return kept
+
+
+class AskRequest(BaseModel):
+    q: str = Field(..., min_length=1, max_length=300)
+    method: str = "hybrid"
+    recency: bool = False
+
+
+def create_app(engine_factory: Callable[[], SearchEngine] = load_engine, refresher=None) -> FastAPI:
+    """refresher: an api.scheduler.Refresher to run the hourly crawl + index update, or None."""
+
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         app.state.engine = engine_factory()
+        if refresher is not None:
+            refresher.start()
         yield
+        if refresher is not None:
+            refresher.stop()
 
     app = FastAPI(title="SportsFinder", lifespan=lifespan)
+    reload_state = {"checked": 0.0, "running": False}
+
+    def reload_in_background() -> None:
+        try:
+            app.state.engine = engine_factory()  # searches keep using the old engine until this finishes
+        finally:
+            reload_state["running"] = False
 
     def engine() -> SearchEngine:
-        return app.state.engine
+        e = app.state.engine
+        now = time.monotonic()
+        if e.version and not reload_state["running"] and now - reload_state["checked"] >= RELOAD_CHECK_SECONDS:
+            reload_state["checked"] = now
+            if e.version() != e.loaded_version:
+                reload_state["running"] = True
+                threading.Thread(target=reload_in_background, daemon=True).start()
+        return e
 
-    @app.get("/api/search")
-    def search(
-        q: str = Query(..., min_length=1, max_length=300),
-        method: str = "hybrid",
-        k: int = Query(10, ge=1, le=50),
-        recency: bool = False,
-    ):
+    def run_search(q: str, method: str, k: int, recency: bool) -> tuple[list[dict], dict[int, Article], float]:
         e = engine()
         if method not in e.retrievers:
             raise HTTPException(400, f"Unknown method {method!r}; choose from {sorted(e.retrievers)}")
@@ -105,7 +159,7 @@ def create_app(engine_factory: Callable[[], SearchEngine] = load_engine) -> Fast
             if a is None:  # indexed but no longer in MySQL
                 continue
             results.append({
-                "rank": h.rank,
+                "rank": len(results) + 1,
                 "article_id": h.article_id,
                 "score": round(h.score, 4),
                 "title": a.title,
@@ -114,8 +168,54 @@ def create_app(engine_factory: Callable[[], SearchEngine] = load_engine) -> Fast
                 "url": a.url,
                 "snippet": snippet(a.content),
             })
+        return results, articles, elapsed_ms
+
+    @app.get("/api/search")
+    def search(
+        q: str = Query(..., min_length=1, max_length=300),
+        method: str = "hybrid",
+        k: int = Query(10, ge=1, le=50),
+        recency: bool = False,
+    ):
+        results, _, elapsed_ms = run_search(q, method, k, recency)
         return {"query": q, "method": method, "recency": recency, "took_ms": round(elapsed_ms, 1),
                 "results": results}
+
+    @app.post("/api/ask")
+    def ask(body: AskRequest):
+        from sportsfinder.rag.answer import Source, answer_question
+        from sportsfinder.rag.providers import LLMError
+
+        e = engine()
+        started = time.perf_counter()
+        results, articles, search_ms = run_search(body.q, body.method, RAG_DEPTH, body.recency)
+        top = distinct_by_title(results)[:RAG_SOURCES]
+        ids = [r["article_id"] for r in top]
+        passages = e.passages(body.q, ids) if e.passages else {}
+        sources = [
+            Source(number=r["rank"], article_id=r["article_id"], title=r["title"], source=r["source"],
+                   published_at=articles[r["article_id"]].published_at, url=r["url"],
+                   passage=passages.get(r["article_id"]) or snippet(articles[r["article_id"]].content, PASSAGE_WORDS))
+            for r in top
+        ]
+        try:
+            if e.llm_factory is None:
+                raise LLMError("no language model is configured")
+            llm = e.llm_factory()
+        except LLMError as error:
+            llm, setup_error = None, str(error)
+        if llm is None:
+            answer_text, cited, model, error = None, [], None, setup_error
+        else:
+            answer = answer_question(body.q, sources, llm)
+            answer_text, cited, model, error = answer.text, answer.cited, answer.model, answer.error
+        return {
+            "query": body.q, "method": body.method, "recency": body.recency,
+            "answer": answer_text, "cited": cited, "model": model, "error": error,
+            "sources": [s.number for s in sources],
+            "took_ms": round((time.perf_counter() - started) * 1000, 1), "search_ms": round(search_ms, 1),
+            "results": results,
+        }
 
     @app.get("/api/index/term/{word}")
     def term(word: str, limit: int = Query(10, ge=1, le=100)):
@@ -149,6 +249,7 @@ def create_app(engine_factory: Callable[[], SearchEngine] = load_engine) -> Fast
                 "loaded_at": e.loaded_at.isoformat(timespec="seconds")}
         if e.tfidf is not None:
             body["tfidf"] = index_stats(e.tfidf)
+        body["refresh"] = refresher.status() if refresher is not None else None
         return body
 
     @app.get("/api/eval/results")
@@ -172,4 +273,10 @@ def create_app(engine_factory: Callable[[], SearchEngine] = load_engine) -> Fast
     return app
 
 
-app = create_app()
+def _default_app() -> FastAPI:
+    from sportsfinder.api.scheduler import Refresher
+
+    return create_app(refresher=Refresher.from_env())
+
+
+app = _default_app()

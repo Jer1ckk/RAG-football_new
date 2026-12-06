@@ -12,14 +12,23 @@
 <body>
   <header class="band">
     <div class="band-inner">
-      <a class="brand" href="./">SportsFinder</a>
+      <nav class="nav" aria-label="Pages">
+        <a class="brand" href="./">SportsFinder</a>
+        <ul>
+          <li><a href="./" aria-current="page">Search</a></li>
+          <li><a href="explorer.html">Index explorer</a></li>
+          <li><a href="evaluation.html">Evaluation</a></li>
+        </ul>
+      </nav>
       <p class="tagline">Search <span id="article-count">51,421</span> football news articles from GOAL and SoccerNews.</p>
 
       <form id="search-form" class="search" role="search">
         <label for="q" class="visually-hidden">Search football news</label>
         <input id="q" name="q" type="search" autocomplete="off" required maxlength="300"
                placeholder="Try “salah injury” or “keeper blunder”">
-        <button type="submit">Search</button>
+        <button type="submit" name="action" value="search">Search</button>
+        <button type="submit" name="action" value="ask" class="ask"
+                title="Write a short answer from the top 5 articles, with citations">Ask</button>
       </form>
 
       <div class="controls">
@@ -45,9 +54,15 @@
   <main class="results-area">
     <p id="status" class="status" aria-live="polite"></p>
 
+    <section id="answer" class="answer" hidden aria-live="polite">
+      <h2>Answer</h2>
+      <p id="answer-text" class="answer-text"></p>
+      <p id="answer-note" class="answer-note"></p>
+    </section>
+
     <section id="empty" class="empty">
       <h2>Not sure where to start?</h2>
-      <p>These queries show where the methods differ. Run one, then switch method to compare.</p>
+      <p>These queries show where the methods differ. Run one, then switch method to compare. Use Ask to get a short answer written from the top 5 articles.</p>
       <ul class="examples">
         <li><button type="button" data-q="Mohamed Salah injury">Mohamed Salah injury</button></li>
         <li><button type="button" data-q="keeper blunder">keeper blunder</button></li>
@@ -66,6 +81,7 @@
 
   <template id="result-template">
     <li class="result">
+      <p class="cited-badge" hidden>Cited in the answer</p>
       <span class="rank"></span>
       <div class="body">
         <h3 class="title"><a target="_blank" rel="noopener"></a></h3>

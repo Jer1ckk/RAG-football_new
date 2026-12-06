@@ -8,6 +8,8 @@ from pathlib import Path
 import pymysql
 from dotenv import load_dotenv
 
+from sportsfinder.dedup import content_hash, is_near_duplicate, title_key
+
 
 ENV_PATH = Path(__file__).resolve().parents[3] / ".env"
 
@@ -26,6 +28,7 @@ def publication_utc(value: datetime | None) -> datetime | None:
 class ArticleStorage:
     def __init__(self, source: str, *, checkpoint_source: str | None = None) -> None:
         self.source = source
+        self.duplicates_skipped = 0
         self.checkpoint_source = checkpoint_source or source
         load_dotenv(ENV_PATH, interpolate=False)
         required = ("DB_HOST", "DB_PORT", "DB_NAME", "DB_USER")
@@ -69,7 +72,7 @@ class ArticleStorage:
                 cursor.execute("SELECT GET_LOCK(%s, 0)", (lock,))
                 if cursor.fetchone() != (1,):
                     raise RuntimeError(f"Another crawl is running for {source}.")
-                cursor.execute("SELECT normalized_url FROM articles LIMIT 0")
+                cursor.execute("SELECT normalized_url, title_key, content_hash FROM articles LIMIT 0")
                 cursor.execute(
                     """INSERT INTO crawl_state (source, status) VALUES (%s, 'running')
                        ON DUPLICATE KEY UPDATE status = 'running'""",
@@ -84,7 +87,7 @@ class ArticleStorage:
             self.close()
             raise RuntimeError(
                 f"Could not initialize MySQL storage (error {error.args[0]}). "
-                "Check the database grants and apply sql/001_mysql_storage.sql."
+                "Check the database grants and apply sql/001_mysql_storage.sql and sql/003_article_dedup.sql."
             ) from None
         except Exception:
             self.close()
@@ -97,15 +100,27 @@ class ArticleStorage:
             )
             return cursor.fetchone()
 
+    def is_duplicate(self, key: str, content: str) -> bool:
+        """A stored article has the same cleaned title and nearly the same text."""
+        with self.connection.cursor() as cursor:
+            cursor.execute("SELECT content FROM articles WHERE title_key = %s", (key,))
+            return any(is_near_duplicate(content, other) for (other,) in cursor.fetchall())
+
     def insert(
         self, title: str, content: str, published: datetime | None, url: str, normalized_url: str
     ) -> bool:
+        """Save a new article. False when it is already stored: same URL, same text, or a near copy."""
+        key = title_key(title)
+        if self.is_duplicate(key, content):
+            self.duplicates_skipped += 1
+            return False
         with self.connection.cursor() as cursor:
             try:
                 cursor.execute(
-                    """INSERT INTO articles (title, content, published_at, source, url, normalized_url)
-                       VALUES (%s, %s, %s, %s, %s, %s)""",
-                    (title, content, published, self.source, url, normalized_url),
+                    """INSERT INTO articles
+                       (title, content, published_at, source, url, normalized_url, title_key, content_hash)
+                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
+                    (title, content, published, self.source, url, normalized_url, key, content_hash(content)),
                 )
             except pymysql.IntegrityError as error:
                 if error.args[0] != 1062:

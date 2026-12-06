@@ -18,9 +18,18 @@ ARTICLES = {
 }
 
 
-def fake_engine(results_dir: Path) -> SearchEngine:
+class EchoLLM:
+    name = "fake/echo"
+
+    def complete(self, messages):
+        self.prompt = messages[1].content
+        return "Salah was injured [1], see also [9]."
+
+
+def fake_engine(results_dir: Path, llm_factory=EchoLLM) -> SearchEngine:
     tfidf = TfidfRetriever.build(DOCS)
     return SearchEngine(
+        llm_factory=llm_factory,
         retrievers={"tfidf": tfidf, "bm25": Bm25Retriever.build(DOCS)},
         articles=lambda ids: {i: ARTICLES[i] for i in ids if i in ARTICLES},
         tfidf=tfidf,
@@ -75,6 +84,72 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(self.client.get("/api/eval/results").status_code, 404)
         (self.dir / "results.csv").write_text("method,nDCG@10\nbm25,0.68\n", encoding="utf-8")
         self.assertEqual(self.client.get("/api/eval/results").json()["results"], [{"method": "bm25", "nDCG@10": 0.68}])
+
+
+class AskTest(unittest.TestCase):
+    def client_for(self, llm_factory):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        cm = TestClient(create_app(lambda: fake_engine(Path(temp.name), llm_factory)))
+        self.addCleanup(cm.__exit__, None, None, None)
+        return cm.__enter__()
+
+    def test_ask_returns_cited_answer_and_results(self):
+        client = self.client_for(EchoLLM)
+        body = client.post("/api/ask", json={"q": "salah injury", "method": "bm25"}).json()
+        self.assertEqual(body["answer"], "Salah was injured [1], see also.")
+        self.assertEqual(body["cited"], [1])
+        self.assertEqual(body["sources"], [1])  # result 2 repeats result 1's title, so it is skipped
+        self.assertEqual(body["model"], "fake/echo")
+        self.assertEqual([r["article_id"] for r in body["results"]], [10, 13])
+
+    def test_ask_without_model_still_returns_results(self):
+        from sportsfinder.rag.providers import LLMError
+
+        def broken():
+            raise LLMError("set GROQ_API_KEY in .env to use groq")
+
+        body = self.client_for(broken).post("/api/ask", json={"q": "salah injury", "method": "bm25"}).json()
+        self.assertIsNone(body["answer"])
+        self.assertIn("GROQ_API_KEY", body["error"])
+        self.assertEqual(len(body["results"]), 2)
+
+    def test_ask_validation(self):
+        client = self.client_for(EchoLLM)
+        self.assertEqual(client.post("/api/ask", json={"q": ""}).status_code, 422)
+        self.assertEqual(client.post("/api/ask", json={"q": "x", "method": "nope"}).status_code, 400)
+
+
+class ReloadTest(unittest.TestCase):
+    def test_engine_reloads_when_index_version_changes(self):
+        import time as time_module
+        from sportsfinder.api import app as app_module
+
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        disk = {"version": 1}
+        built = []
+
+        def factory():
+            engine = fake_engine(Path(temp.name))
+            engine.version = lambda: disk["version"]
+            engine.loaded_version = disk["version"]
+            built.append(engine)
+            return engine
+
+        original = app_module.RELOAD_CHECK_SECONDS
+        app_module.RELOAD_CHECK_SECONDS = 0
+        self.addCleanup(setattr, app_module, "RELOAD_CHECK_SECONDS", original)
+        with TestClient(create_app(factory)) as client:
+            client.get("/api/search", params={"q": "salah", "method": "bm25"})
+            self.assertEqual(len(built), 1)
+            disk["version"] = 2  # an update swapped new index files in
+            self.assertEqual(client.get("/api/search", params={"q": "salah", "method": "bm25"}).status_code, 200)
+            for _ in range(50):
+                if len(built) == 2:
+                    break
+                time_module.sleep(0.02)
+            self.assertEqual(len(built), 2)
 
 
 class SnippetTest(unittest.TestCase):
