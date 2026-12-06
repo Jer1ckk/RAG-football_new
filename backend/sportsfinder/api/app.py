@@ -103,14 +103,39 @@ def distinct_by_title(results: list[dict]) -> list[dict]:
     return kept
 
 
+class GradeRequest(BaseModel):
+    grade: int | None = Field(None, ge=0, le=2)  # None clears the grade
+
+
+HANDCHECK_FIELDS = ("query_id", "article_id", "query", "information_need", "title", "opening_text")
+GRADE_COLUMN = "your_grade (0/1/2)"
+handcheck_lock = threading.Lock()
+
+
+def read_handcheck(path: Path) -> tuple[list[str], list[dict]]:
+    with path.open(encoding="utf-8", newline="") as f:
+        reader = csv.DictReader(f)
+        return list(reader.fieldnames or []), list(reader)
+
+
+def write_handcheck(path: Path, fields: list[str], rows: list[dict]) -> None:
+    temporary = path.with_suffix(".csv.tmp")
+    with temporary.open("w", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=fields)
+        writer.writeheader()
+        writer.writerows(rows)
+    temporary.replace(path)  # a crash mid-write never leaves a half-written file
+
+
 class AskRequest(BaseModel):
     q: str = Field(..., min_length=1, max_length=300)
     method: str = "hybrid"
     recency: bool = False
 
 
-def create_app(engine_factory: Callable[[], SearchEngine] = load_engine, refresher=None) -> FastAPI:
-    """refresher: an api.scheduler.Refresher to run the hourly crawl + index update, or None."""
+def create_app(engine_factory: Callable[[], SearchEngine] = load_engine, refresher=None, topup=None) -> FastAPI:
+    """refresher: api.scheduler.Refresher for the hourly crawl + index update, or None.
+    topup: api.freshness.TopUp for on-demand checks during a search, or None."""
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -170,6 +195,19 @@ def create_app(engine_factory: Callable[[], SearchEngine] = load_engine, refresh
             })
         return results, articles, elapsed_ms
 
+    def freshness(q: str, results: list[dict]) -> dict:
+        """Check the sites if the results are all old, and find matches among not-yet-indexed articles."""
+        if topup is None:
+            return {"fresh": [], "freshness": None}
+        published = [datetime.fromisoformat(r["published_at"]) if r["published_at"] else None for r in results]
+        checked_now = topup.maybe_check(published)
+        fresh = [{
+            "article_id": a.id, "score": round(score, 4), "title": a.title, "source": a.source,
+            "published_at": a.published_at.isoformat() if a.published_at else None,
+            "url": a.url, "snippet": snippet(a.content),
+        } for a, score in topup.search(q, 3, exclude={r["article_id"] for r in results})]
+        return {"fresh": fresh, "freshness": {**topup.status(), "checked_now": checked_now}}
+
     @app.get("/api/search")
     def search(
         q: str = Query(..., min_length=1, max_length=300),
@@ -179,7 +217,7 @@ def create_app(engine_factory: Callable[[], SearchEngine] = load_engine, refresh
     ):
         results, _, elapsed_ms = run_search(q, method, k, recency)
         return {"query": q, "method": method, "recency": recency, "took_ms": round(elapsed_ms, 1),
-                "results": results}
+                "results": results, **freshness(q, results)}
 
     @app.post("/api/ask")
     def ask(body: AskRequest):
@@ -214,7 +252,7 @@ def create_app(engine_factory: Callable[[], SearchEngine] = load_engine, refresh
             "answer": answer_text, "cited": cited, "model": model, "error": error,
             "sources": [s.number for s in sources],
             "took_ms": round((time.perf_counter() - started) * 1000, 1), "search_ms": round(search_ms, 1),
-            "results": results,
+            "results": results, **freshness(body.q, results),
         }
 
     @app.get("/api/index/term/{word}")
@@ -235,6 +273,48 @@ def create_app(engine_factory: Callable[[], SearchEngine] = load_engine, refresh
                          for p in info.postings],
         }
 
+    # ---- blind hand-check of the relevance labels (evaluation/handcheck.csv) ----
+    def handcheck_path() -> Path:
+        path = engine().results_dir.parent / "handcheck.csv"
+        if not path.exists():
+            raise HTTPException(404, "evaluation/handcheck.csv not found; create it with evaluation/make_handcheck.py")
+        return path
+
+    @app.get("/api/handcheck")
+    def handcheck():
+        _, rows = read_handcheck(handcheck_path())
+        # Claude's grades are deliberately not sent, so the check stays blind.
+        return {"rows": [{**{k: r[k] for k in HANDCHECK_FIELDS}, "index": i,
+                          "grade": int(r[GRADE_COLUMN]) if r[GRADE_COLUMN].strip() else None}
+                         for i, r in enumerate(rows)]}
+
+    @app.put("/api/handcheck/{index}")
+    def grade(index: int, body: GradeRequest):
+        path = handcheck_path()
+        with handcheck_lock:
+            fields, rows = read_handcheck(path)
+            if not 0 <= index < len(rows):
+                raise HTTPException(404, f"No row {index}; there are {len(rows)}")
+            rows[index][GRADE_COLUMN] = "" if body.grade is None else str(body.grade)
+            write_handcheck(path, fields, rows)
+            graded = sum(1 for r in rows if r[GRADE_COLUMN].strip())
+        return {"index": index, "grade": body.grade, "graded": graded, "total": len(rows)}
+
+    @app.get("/api/handcheck/agreement")
+    def handcheck_agreement():
+        path = handcheck_path()
+        _, rows = read_handcheck(path)
+        missing = sum(1 for r in rows if not r[GRADE_COLUMN].strip())
+        if missing:
+            raise HTTPException(409, f"Grade all rows first: {missing} left. Seeing Claude's grades early would bias the rest.")
+        import sys
+
+        if str(PROJECT_ROOT) not in sys.path:
+            sys.path.insert(0, str(PROJECT_ROOT))
+        from evaluation.agreement import compute
+
+        return compute(path.parent)
+
     @app.get("/api/index/stats")
     def stats():
         from sportsfinder.indexing.inspect import index_stats
@@ -250,6 +330,7 @@ def create_app(engine_factory: Callable[[], SearchEngine] = load_engine, refresh
         if e.tfidf is not None:
             body["tfidf"] = index_stats(e.tfidf)
         body["refresh"] = refresher.status() if refresher is not None else None
+        body["topup"] = topup.status() if topup is not None else None
         return body
 
     @app.get("/api/eval/results")
@@ -274,9 +355,13 @@ def create_app(engine_factory: Callable[[], SearchEngine] = load_engine, refresh
 
 
 def _default_app() -> FastAPI:
-    from sportsfinder.api.scheduler import Refresher
+    from sportsfinder.api.freshness import TopUp
+    from sportsfinder.api.scheduler import Refresher, update_indexes
 
-    return create_app(refresher=Refresher.from_env())
+    def update_soon() -> None:  # new articles found by a top-up: index them fully in the background
+        threading.Thread(target=update_indexes, name="topup-update", daemon=True).start()
+
+    return create_app(refresher=Refresher.from_env(), topup=TopUp.from_env(on_new=update_soon))
 
 
 app = _default_app()
