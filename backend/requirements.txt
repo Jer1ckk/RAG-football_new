@@ -7,3 +7,6 @@ PyStemmer>=2.2,<4
 bm25s>=0.2,<0.4
 sentence-transformers>=3,<6
 chromadb>=1,<2
+fastapi>=0.115,<1
+uvicorn[standard]>=0.30,<1
+httpx>=0.27,<1
