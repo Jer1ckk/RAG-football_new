@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Evaluation: SportsFinder</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="band">
+    <div class="band-inner compact">
+      <nav class="nav" aria-label="Pages">
+        <a class="brand" href="./">SportsFinder</a>
+        <ul>
+          <li><a href="./">Search</a></li>
+          <li><a href="explorer.html">Index explorer</a></li>
+          <li><a href="evaluation.html" aria-current="page">Evaluation</a></li>
+        </ul>
+      </nav>
+      <h1 class="page-title">Evaluation</h1>
+      <p class="tagline">How well each method ranks relevant articles for 40 test queries.</p>
+    </div>
+  </header>
+
+  <main class="results-area">
+    <div class="prose">
+      <p id="summary" aria-live="polite">Loading results…</p>
+      <p>Each method returned its top 10 articles for every query. The pooled results were graded 0 (not relevant), 1 (partly) or 2 (highly relevant) using a written rubric. The best of the four main methods in each column is highlighted.</p>
+    </div>
+
+    <h2 class="prose">All methods</h2>
+    <div class="table-wrap"><table class="data" id="main-table"></table></div>
+    <div class="prose">
+      <p><strong>Grey rows are variants.</strong> They can return articles that nobody graded, which count as not relevant. The judged@10 column shows how much of each top 10 was graded; when it is below 1, the scores are a lower bound.</p>
+    </div>
+
+    <h2 class="prose">nDCG@10 by query type</h2>
+    <div class="table-wrap"><table class="data" id="type-table"></table></div>
+
+    <div class="prose">
+      <h2>What the metrics mean</h2>
+      <p><strong>P@k</strong>: share of the top k that is relevant. <strong>R@k</strong>: share of all known relevant articles found in the top k. <strong>MAP</strong>: average precision at each relevant result, averaged over queries; rewards ranking relevant articles early. <strong>MRR</strong>: 1 / rank of the first relevant result. <strong>nDCG@10</strong>: uses the 0/1/2 grades and discounts results further down the list; 1.0 is a perfect ranking.</p>
+    </div>
+  </main>
+
+  <script src="js/evaluation.js" type="module"></script>
+</body>
+</html>

@@ -3,6 +3,7 @@
     python -m sportsfinder.indexing inspect salah [--limit 10]
     python -m sportsfinder.indexing stats
     python -m sportsfinder.indexing build --method {tfidf,bm25,vector} [--max-id N] [--out DIR]
+    python -m sportsfinder.indexing update    # add articles newer than the indexes
 """
 
 import argparse
@@ -80,7 +81,11 @@ def main() -> None:
     i.add_argument("word")
     i.add_argument("--limit", type=int, default=10)
     sub.add_parser("stats", help="Show vocabulary and posting statistics (TF-IDF index)")
+    sub.add_parser("update", help="Index articles added to MySQL since the last build")
     args = parser.parse_args()
+    if args.command == "update":
+        from sportsfinder.indexing.update import main as update_main
+        return update_main()
 
     if args.command == "inspect":
         return inspect_word(args.word, args.limit)

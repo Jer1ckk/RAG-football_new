@@ -7,6 +7,9 @@ const statusEl = document.getElementById("status");
 const list = document.getElementById("results");
 const empty = document.getElementById("empty");
 const template = document.getElementById("result-template");
+const answerBox = document.getElementById("answer");
+const answerText = document.getElementById("answer-text");
+const answerNote = document.getElementById("answer-note");
 
 const METHOD_NAMES = { hybrid: "Hybrid", bm25: "BM25", tfidf: "TF-IDF", vector: "Vector" };
 // What each method's score means, shown under the bar.
@@ -32,7 +35,40 @@ function setStatus(text, isError = false) {
   statusEl.classList.toggle("error", isError);
 }
 
-function render(data) {
+// Turn "[1]" markers into links to the matching result.
+function renderAnswer(text) {
+  answerText.replaceChildren();
+  for (const part of text.split(/(\[\d+\])/)) {
+    const match = part.match(/^\[(\d+)\]$/);
+    if (match) {
+      const link = document.createElement("a");
+      link.className = "cite";
+      link.href = `#r-${match[1]}`;
+      link.textContent = match[1];
+      link.setAttribute("aria-label", `Source ${match[1]}`);
+      answerText.append(link);
+    } else {
+      answerText.append(part);
+    }
+  }
+}
+
+function showAnswer(data) {
+  answerBox.hidden = false;
+  answerText.classList.remove("pending");
+  if (data.answer) {
+    answerBox.classList.remove("failed");
+    renderAnswer(data.answer);
+    const seconds = (data.took_ms / 1000).toFixed(1);
+    answerNote.textContent = `Written by ${data.model} from the top ${data.sources.length} results, in ${seconds} s. Check the cited articles before relying on it.`;
+  } else {
+    answerBox.classList.add("failed");
+    answerText.textContent = "No answer could be written.";
+    answerNote.textContent = `The language model is unavailable: ${data.error}. The search results below are unaffected. To use a local model, install Ollama and run “ollama pull qwen3:8b”.`;
+  }
+}
+
+function render(data, cited = []) {
   list.replaceChildren();
   list.classList.remove("fresh");
   const results = data.results;
@@ -44,6 +80,8 @@ function render(data) {
   const top = Math.max(...results.map((r) => r.score)) || 1;
   for (const r of results) {
     const node = template.content.cloneNode(true);
+    node.querySelector(".result").id = `r-${r.rank}`;
+    if (cited.includes(r.rank)) node.querySelector(".cited-badge").hidden = false;
     node.querySelector(".rank").textContent = r.rank;
     const link = node.querySelector(".title a");
     link.textContent = r.title;
@@ -65,25 +103,49 @@ function render(data) {
   setStatus(`${results.length} results for “${data.query}” using ${METHOD_NAMES[data.method]}${boost}, in ${Math.round(data.took_ms)} ms.`);
 }
 
-async function search({ push = true } = {}) {
+async function search({ push = true, ask = false } = {}) {
   const q = input.value.trim();
   if (!q) return;
   const params = new URLSearchParams({ q, method: selectedMethod(), k: "10" });
   if (recency.checked) params.set("recency", "true");
+  if (ask) params.set("ask", "1");
   if (push) history.pushState(null, "", `?${params}`);
 
   controller?.abort();
   controller = new AbortController();
   empty.hidden = true;
-  setStatus("Searching…");
   try {
-    const response = await fetch(`/api/search?${params}`, { signal: controller.signal });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.detail ?? `Server returned ${response.status}`);
-    render(data);
+    let data;
+    if (ask) {
+      answerBox.hidden = false;
+      answerBox.classList.remove("failed");
+      answerText.classList.add("pending");
+      answerText.textContent = "Reading the top 5 articles and writing an answer. A local model can take 10 to 30 seconds.";
+      answerNote.textContent = "";
+      list.hidden = true;
+      setStatus("");
+      const response = await fetch("/api/ask", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ q, method: selectedMethod(), recency: recency.checked }),
+        signal: controller.signal,
+      });
+      data = await response.json();
+      if (!response.ok) throw new Error(data.detail ?? `Server returned ${response.status}`);
+      showAnswer(data);
+      data.took_ms = data.search_ms;
+    } else {
+      answerBox.hidden = true;
+      setStatus("Searching…");
+      const response = await fetch(`/api/search?${params}`, { signal: controller.signal });
+      data = await response.json();
+      if (!response.ok) throw new Error(data.detail ?? `Server returned ${response.status}`);
+    }
+    render(data, data.cited ?? []);
   } catch (error) {
     if (error.name === "AbortError") return;
     list.hidden = true;
+    answerBox.hidden = true;
     setStatus(`Search failed: ${error.message}. Check that the backend is running (uvicorn sportsfinder.api.app:app).`, true);
   }
 }
@@ -95,9 +157,10 @@ function loadFromUrl() {
   if (method && METHOD_NAMES[method]) document.getElementById(`m-${method}`).checked = true;
   recency.checked = params.get("recency") === "true";
   if (input.value) {
-    search({ push: false });
+    search({ push: false, ask: params.get("ask") === "1" });
   } else {
     list.hidden = true;
+    answerBox.hidden = true;
     empty.hidden = false;
     setStatus("");
   }
@@ -119,12 +182,19 @@ async function loadIndexInfo() {
     if (count) document.getElementById("article-count").textContent = count.toLocaleString();
     const built = Object.values(stats.indexes).map((m) => m.built_at).sort().at(-1);
     info.textContent = `Index updated ${built ? timeAgo(built) : "at an unknown time"}. ${count?.toLocaleString() ?? "?"} articles, split into ${stats.indexes.vector?.chunks?.toLocaleString() ?? "?"} passages for vector search.`;
+    const refresh = stats.refresh;
+    if (refresh?.running) info.textContent += " Fetching new articles now.";
+    else if (refresh?.last_finished) info.textContent += ` New articles last fetched ${timeAgo(refresh.last_finished)}; this runs every ${refresh.interval_minutes} min.`;
+    else if (refresh) info.textContent += ` New articles are fetched every ${refresh.interval_minutes} min.`;
   } catch {
     info.textContent = "Index details unavailable: the backend is not responding.";
   }
 }
 
-form.addEventListener("submit", (event) => { event.preventDefault(); search(); });
+form.addEventListener("submit", (event) => {
+  event.preventDefault();
+  search({ ask: event.submitter?.value === "ask" });
+});
 form.ownerDocument.querySelectorAll('input[name="method"]').forEach((radio) =>
   radio.addEventListener("change", () => input.value.trim() && search()));
 recency.addEventListener("change", () => input.value.trim() && search());

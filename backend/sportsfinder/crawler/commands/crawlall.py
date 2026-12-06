@@ -39,6 +39,7 @@ class Command(ScrapyCommand):
         parser.add_argument("--date-from", metavar="YYYY-MM-DD", help="Inclusive UTC start date")
         parser.add_argument("--date-to", metavar="YYYY-MM-DD", help="Inclusive UTC end date")
         parser.add_argument("--max-articles", metavar="N", help="Save at most N new articles per source")
+        parser.add_argument("--max-pages", metavar="N", help="Read at most N listing pages per live source")
         parser.add_argument(
             "--overlap-days", default="2", help="Days to revisit before each checkpoint (default 2)"
         )
@@ -55,6 +56,7 @@ class Command(ScrapyCommand):
             "overlap_days": opts.overlap_days,
             "max_articles": opts.max_articles,
         }
+        live_options = {"max_pages": opts.max_pages} if opts.max_pages else {}
         soccernews = process.create_crawler("soccernews")
         goal = process.create_crawler("goal")
         soccernews_inputs = {}
@@ -63,8 +65,10 @@ class Command(ScrapyCommand):
         goal_inputs = {"live": "1"} if opts.live_goal else {
             "listing": opts.goal_listing, "articles": opts.goal_articles,
         }
-        process.crawl(soccernews, config=opts.soccernews_config, **soccernews_inputs, **options)
-        process.crawl(goal, config=opts.goal_config, **goal_inputs, **options)
+        process.crawl(soccernews, config=opts.soccernews_config, **soccernews_inputs, **options,
+                      **(live_options if opts.live_soccernews else {}))
+        process.crawl(goal, config=opts.goal_config, **goal_inputs, **options,
+                      **(live_options if opts.live_goal else {}))
         process.start()
 
         if process.bootstrap_failed:

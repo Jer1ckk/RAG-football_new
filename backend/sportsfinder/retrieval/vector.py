@@ -142,6 +142,21 @@ class VectorRetriever:
         ranked = sorted(best.items(), key=lambda item: (-item[1], item[0]))[:k]
         return [Hit(article_id, score, rank) for rank, (article_id, score) in enumerate(ranked, 1)]
 
+    def best_passages(self, query: str, article_ids: list[int]) -> dict[int, str]:
+        """For each article, the text of its chunk closest to the query (the passage RAG shows the LLM)."""
+        if not article_ids or not query.strip():
+            return {}
+        result = self.collection.query(
+            query_embeddings=[self.embedder.embed_query(query).tolist()],
+            n_results=min(self.collection.count(), len(article_ids) * 8),
+            where={"article_id": {"$in": [int(i) for i in article_ids]}},
+            include=["metadatas", "documents"],
+        )
+        best: dict[int, str] = {}
+        for metadata, document in zip(result["metadatas"][0], result["documents"][0]):
+            best.setdefault(int(metadata["article_id"]), document)  # results arrive best first
+        return best
+
     def chunks_for(self, chunk_ids: list[str]) -> dict[str, str]:
         """Chunk texts by id (used by RAG to build the LLM context)."""
         if not chunk_ids:

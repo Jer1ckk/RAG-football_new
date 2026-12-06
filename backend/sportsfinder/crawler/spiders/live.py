@@ -13,6 +13,9 @@ from ..urls import is_allowed_url, normalize_url
 from .snapshots import SnapshotSpider
 
 
+STOP_AFTER_EMPTY_PAGES = 2  # listing pages in a row that added no new article
+
+
 class LiveSpider(SnapshotSpider):
     """Shared discovery, access checks, and parsing for live collection."""
 
@@ -29,9 +32,16 @@ class LiveSpider(SnapshotSpider):
     }
 
     def __init__(
-        self, listing: str | None = None, articles: str | None = None, **kwargs: object
+        self, listing: str | None = None, articles: str | None = None,
+        max_pages: str | None = None, **kwargs: object
     ) -> None:
         super().__init__(listing, articles, **kwargs)
+        self.max_pages = int(max_pages) if max_pages is not None else None
+        if self.max_pages is not None and self.max_pages < 1:
+            raise ValueError("max_pages must be a positive integer")
+        self.pages_seen = 0
+        self.empty_pages = 0
+        self.inserted_before_page = 0
         self.articles_emitted = 0
         self.runs_live = self.listing is None
 
@@ -74,6 +84,8 @@ class LiveSpider(SnapshotSpider):
         if self.max_articles is not None and self.articles_emitted >= self.max_articles:
             return
 
+        follow_next = self._count_listing_page(response)
+
         link_selector = self.selectors["article_links"]
         use_listing_dates = self.storage is not None and self.listing_date_xpath
         if use_listing_dates:
@@ -103,10 +115,35 @@ class LiveSpider(SnapshotSpider):
                 callback=self.parse_article, errback=self.request_failed,
                 priority=priority, meta={"original_article_url": url},
             )
+        if not follow_next:
+            return
         if selector := self.selectors.get("next_page"):
             for href in response.css(selector).getall():
                 if url := self._article_link(response, href):
                     yield Request(normalize_url(url), callback=self.parse, errback=self.request_failed)
+
+    def _count_listing_page(self, response: HtmlResponse) -> bool:
+        """Decide whether to follow this listing page's "next" link.
+
+        Article requests outrank listing pages, so by the time page N arrives the articles
+        of page N-1 have been handled. When pages keep adding nothing (all already stored,
+        outside the date window or duplicates), the crawl has reached old news and stops.
+        GOAL listings carry no dates, so this is what ends a GOAL crawl.
+        """
+        self.pages_seen += 1
+        if self.storage is not None:
+            inserted = self.crawler.stats.get_value("mysql/articles_inserted", 0)
+            if self.pages_seen > 1:
+                self.empty_pages = 0 if inserted > self.inserted_before_page else self.empty_pages + 1
+            self.inserted_before_page = inserted
+            if self.empty_pages >= STOP_AFTER_EMPTY_PAGES:
+                self.logger.info("%s: %d listing pages without new articles, stopping at %s",
+                                 self.source, self.empty_pages, response.url)
+                return False
+        if self.max_pages is not None and self.pages_seen >= self.max_pages:
+            self.logger.info("%s: reached max_pages=%d at %s", self.source, self.max_pages, response.url)
+            return False
+        return True
 
     def request_failed(self, failure: Failure) -> None:
         # Scrapy's robots middleware rejects disallowed article requests before fetching.

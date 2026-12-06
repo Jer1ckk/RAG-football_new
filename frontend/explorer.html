@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Index explorer: SportsFinder</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="band">
+    <div class="band-inner compact">
+      <nav class="nav" aria-label="Pages">
+        <a class="brand" href="./">SportsFinder</a>
+        <ul>
+          <li><a href="./">Search</a></li>
+          <li><a href="explorer.html" aria-current="page">Index explorer</a></li>
+          <li><a href="evaluation.html">Evaluation</a></li>
+        </ul>
+      </nav>
+      <h1 class="page-title">Index explorer</h1>
+      <p class="tagline">Look inside the inverted index that TF-IDF and BM25 search.</p>
+    </div>
+  </header>
+
+  <main class="results-area"><div class="prose">
+    <h2>Look up a word</h2>
+    <p>The word is cleaned the same way as the articles: lowercased, accents removed, stopwords dropped and stemmed. Then its posting list is shown: every article that contains the term, ordered by TF-IDF weight.</p>
+    <form id="term-form" class="term-form">
+      <label for="word" class="visually-hidden">Word</label>
+      <input id="word" required maxlength="60" placeholder="injuries, Mbappé, transfer…" autocomplete="off">
+      <button type="submit">Look up</button>
+    </form>
+    <p id="term-status" class="status" aria-live="polite"></p>
+
+    <div id="term-result" hidden>
+      <dl class="facts">
+        <div><dt>Index term</dt><dd id="t-term"></dd></div>
+        <div><dt>Document frequency (df)</dt><dd id="t-df"></dd></div>
+        <div><dt>Inverse document frequency (idf)</dt><dd id="t-idf"></dd></div>
+      </dl>
+      <p>idf is computed as <span class="formula">ln((1 + N) / (1 + df)) + 1</span> with N = <span id="t-n"></span> articles. Rare terms get a high idf and count for more in a match.</p>
+      <div class="table-wrap">
+        <table class="data">
+          <caption class="visually-hidden">Top postings</caption>
+          <thead><tr><th>Article</th><th class="wrap">Title</th><th>Length (terms)</th><th>TF-IDF weight</th></tr></thead>
+          <tbody id="postings"></tbody>
+        </table>
+      </div>
+      <p>Short articles that repeat the term get the highest weight: each article's vector is normalized to unit length, so the term makes up more of a short article.</p>
+    </div>
+
+    <h2>The index in numbers</h2>
+    <dl class="facts" id="stats-facts"></dl>
+    <h2>Most common terms</h2>
+    <p>Terms in the most articles. Select one to see its posting list; common terms have a low idf and say little about any one article.</p>
+    <ul id="common" class="chips"></ul>
+  </div></main>
+
+  <script src="js/explorer.js" type="module"></script>
+</body>
+</html>
