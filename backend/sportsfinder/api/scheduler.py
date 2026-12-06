@@ -23,6 +23,7 @@ CRAWL_TIMEOUT = 30 * 60
 UPDATE_TIMEOUT = 30 * 60
 CRAWL_MAX_PAGES = "30"  # safety cap; the crawl normally stops after 2 listing pages with nothing new
 LOG_PATH = INDEX_DIR / "refresh.log"
+INDEX_UPDATE_LOCK = threading.Lock()  # the hourly job and on-demand top-ups never update indexes at once
 
 
 def _now() -> str:
@@ -49,7 +50,8 @@ def crawl() -> str:
 
 
 def update_indexes() -> str:
-    return _run(["-m", "sportsfinder.indexing", "update"], UPDATE_TIMEOUT)
+    with INDEX_UPDATE_LOCK:
+        return _run(["-m", "sportsfinder.indexing", "update"], UPDATE_TIMEOUT)
 
 
 class Refresher:

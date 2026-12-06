@@ -30,16 +30,27 @@ def interpret(kappa: float) -> str:  # Landis & Koch (1977)
     return "almost perfect"
 
 
-def main() -> None:
-    claude = {(r["query_id"], r["article_id"]): r["grade"] for r in read_jsonl(EVAL_DIR / "qrels.jsonl")}
+GRADE_COLUMN = "your_grade (0/1/2)"
+
+
+def claude_grades(eval_dir=EVAL_DIR) -> dict:
+    # The sample was drawn before duplicate removal remapped some ids, so compare with those labels.
+    path = eval_dir / "qrels_before_dedup.jsonl"
+    path = path if path.exists() else eval_dir / "qrels.jsonl"
+    return {(r["query_id"], r["article_id"]): r["grade"] for r in read_jsonl(path)}
+
+
+def compute(eval_dir=EVAL_DIR) -> dict:
+    """Agreement between handcheck.csv and Claude's grades; also writes results/agreement.txt."""
+    claude = claude_grades(eval_dir)
     human, machine, disagreements = [], [], []
-    with open(EVAL_DIR / "handcheck.csv", encoding="utf-8") as f:
+    with open(eval_dir / "handcheck.csv", encoding="utf-8") as f:
         for row in csv.DictReader(f):
-            value = row["your_grade (0/1/2)"].strip()
+            value = row[GRADE_COLUMN].strip()
             if value == "":
                 continue
             if value not in {"0", "1", "2"}:
-                raise SystemExit(f"{row['query_id']} {row['article_id']}: grade must be 0, 1 or 2, not {value!r}")
+                raise ValueError(f"{row['query_id']} {row['article_id']}: grade must be 0, 1 or 2, not {value!r}")
             key = (row["query_id"], int(row["article_id"]))
             human.append(int(value))
             machine.append(claude[key])
@@ -47,7 +58,7 @@ def main() -> None:
                 disagreements.append((key, int(value), claude[key], row["title"][:70]))
 
     if not human:
-        raise SystemExit("No grades yet: fill in the last column of evaluation/handcheck.csv.")
+        raise ValueError("No grades yet: fill in the last column of evaluation/handcheck.csv.")
     n = len(human)
     exact = sum(h == m for h, m in zip(human, machine)) / n
     binary_h, binary_m = [int(g > 0) for g in human], [int(g > 0) for g in machine]
@@ -61,9 +72,20 @@ def main() -> None:
     ]
     lines += [f"  {q} {a}: you {h}, Claude {c}  {t}" for (q, a), h, c, t in disagreements]
     text = "\n".join(lines)
-    print(text)
-    (EVAL_DIR / "results").mkdir(exist_ok=True)
-    (EVAL_DIR / "results" / "agreement.txt").write_text(text + "\n", encoding="utf-8")
+    (eval_dir / "results").mkdir(exist_ok=True)
+    (eval_dir / "results" / "agreement.txt").write_text(text + "\n", encoding="utf-8")
+    return {"graded": n, "exact": exact, "kappa": k3, "kappa_label": interpret(k3),
+            "binary": binary, "binary_kappa": k2, "binary_kappa_label": interpret(k2),
+            "disagreements": [{"query_id": q, "article_id": a, "you": h, "claude": c, "title": t}
+                              for (q, a), h, c, t in disagreements],
+            "text": text}
+
+
+def main() -> None:
+    try:
+        print(compute()["text"])
+    except ValueError as error:
+        raise SystemExit(str(error)) from None
 
 
 if __name__ == "__main__":

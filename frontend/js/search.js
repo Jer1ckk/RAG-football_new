@@ -10,6 +10,35 @@ const template = document.getElementById("result-template");
 const answerBox = document.getElementById("answer");
 const answerText = document.getElementById("answer-text");
 const answerNote = document.getElementById("answer-note");
+const freshBox = document.getElementById("fresh");
+const freshList = document.getElementById("fresh-list");
+
+function renderFresh(data) {
+  const fresh = data.fresh ?? [];
+  freshList.replaceChildren(...fresh.map((f) => {
+    const li = document.createElement("li");
+    const link = document.createElement("a");
+    link.href = f.url;
+    link.target = "_blank";
+    link.rel = "noopener";
+    link.textContent = f.title;
+    const meta = document.createElement("span");
+    meta.textContent = `${f.source}, ${f.published_at ? timeAgo(f.published_at + "Z") : "just now"}`;
+    li.append(link, meta);
+    return li;
+  }));
+  freshBox.hidden = fresh.length === 0;
+}
+
+function freshnessNote(data) {
+  const f = data.freshness;
+  if (!f) return "";
+  if (f.checked_now) {
+    const found = f.new_articles === 1 ? "1 new article" : `${f.new_articles} new articles`;
+    return ` These results were older than 6 hours, so the sites were checked just now: ${found} found.`;
+  }
+  return f.last_checked ? ` Sites last checked for new articles ${timeAgo(f.last_checked)}.` : "";
+}
 
 const METHOD_NAMES = { hybrid: "Hybrid", bm25: "BM25", tfidf: "TF-IDF", vector: "Vector" };
 // What each method's score means, shown under the bar.
@@ -142,10 +171,13 @@ async function search({ push = true, ask = false } = {}) {
       if (!response.ok) throw new Error(data.detail ?? `Server returned ${response.status}`);
     }
     render(data, data.cited ?? []);
+    renderFresh(data);
+    if (!list.hidden) statusEl.textContent += freshnessNote(data);
   } catch (error) {
     if (error.name === "AbortError") return;
     list.hidden = true;
     answerBox.hidden = true;
+    freshBox.hidden = true;
     setStatus(`Search failed: ${error.message}. Check that the backend is running (uvicorn sportsfinder.api.app:app).`, true);
   }
 }
@@ -161,6 +193,7 @@ function loadFromUrl() {
   } else {
     list.hidden = true;
     answerBox.hidden = true;
+    freshBox.hidden = true;
     empty.hidden = false;
     setStatus("");
   }
@@ -168,6 +201,7 @@ function loadFromUrl() {
 
 function timeAgo(iso) {
   const minutes = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  if (minutes < 1) return "just now";
   if (minutes < 60) return `${minutes} min ago`;
   const hours = Math.round(minutes / 60);
   if (hours < 48) return `${hours} h ago`;

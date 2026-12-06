@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hand-check: SportsFinder</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="band">
+    <div class="band-inner compact">
+      <nav class="nav" aria-label="Pages">
+        <a class="brand" href="./">SportsFinder</a>
+        <ul>
+          <li><a href="./">Search</a></li>
+          <li><a href="explorer.html">Index explorer</a></li>
+          <li><a href="evaluation.html">Evaluation</a></li>
+        </ul>
+      </nav>
+      <h1 class="page-title">Hand-check the labels</h1>
+      <p class="tagline">Grade each article for its query. Claude's grade stays hidden until you finish, so your judgment is independent.</p>
+    </div>
+  </header>
+
+  <main class="results-area">
+    <div class="progress" aria-hidden="true"><span id="progress-bar"></span></div>
+    <p id="progress-text" class="status" aria-live="polite">Loading…</p>
+
+    <section id="card" class="hc-card" hidden>
+      <p class="hc-label">Query <span id="hc-position"></span></p>
+      <h2 id="hc-query" class="hc-query"></h2>
+      <p class="hc-need"><strong>The searcher wants:</strong> <span id="hc-need"></span></p>
+
+      <article class="hc-article">
+        <h3 id="hc-title"></h3>
+        <p id="hc-text"></p>
+      </article>
+
+      <fieldset class="hc-grades">
+        <legend>How relevant is this article to what the searcher wants?</legend>
+        <button type="button" data-grade="2"><kbd>2</kbd> Highly relevant <small>Mainly about the need; the searcher would be satisfied.</small></button>
+        <button type="button" data-grade="1"><kbd>1</kbd> Partly relevant <small>Has a useful fact or paragraph, but its focus is elsewhere.</small></button>
+        <button type="button" data-grade="0"><kbd>0</kbd> Not relevant <small>Only shares words with the query, or is off-topic.</small></button>
+      </fieldset>
+      <p class="hc-hint">When torn between two grades, choose the lower one. Keys: <kbd>0</kbd> <kbd>1</kbd> <kbd>2</kbd> to grade, <kbd>←</kbd> <kbd>→</kbd> to move. Each grade is saved straight to <code>evaluation/handcheck.csv</code>.</p>
+
+      <div class="hc-nav">
+        <button type="button" id="prev">Previous</button>
+        <button type="button" id="next">Next</button>
+        <button type="button" id="next-open">Next ungraded</button>
+      </div>
+    </section>
+
+    <section id="done" class="prose" hidden>
+      <h2>All graded</h2>
+      <p id="agreement-summary"></p>
+      <div class="table-wrap"><table class="data" id="disagreements"></table></div>
+      <p>The numbers are saved to <code>evaluation/results/agreement.txt</code> for your report. You can still go back and change a grade; the agreement updates when you reopen this page.</p>
+      <button type="button" id="review" class="hc-review">Review my grades</button>
+    </section>
+  </main>
+
+  <script src="js/handcheck.js" type="module"></script>
+</body>
+</html>
