@@ -1,0 +1,46 @@
+Graded pairs: 102
+Exact agreement (0/1/2):            58.8%   Cohen's kappa 0.377 (fair)
+Relevant vs not relevant (0 vs 1-2): 77.5%   Cohen's kappa 0.482 (moderate)
+Disagreements: 42
+  q01 11221: you 1, Claude 2  Salah expected to return for Liverpool before end of season
+  q02 3223: you 1, Claude 2  ‘It changes everything’ – Zidane welcomes Mbappe injury return
+  q04 11372: you 2, Claude 1  Real Madrid´s Endrick unsure on life after Lyon once loan spell ends
+  q04 34931: you 2, Claude 1  'Decision is already made' - Endrick's agent confirms Real Madrid star
+  q04 35346: you 2, Claude 1  Endrick speaks out on future plans amid talk Real Madrid loanee could 
+  q05 4884: you 0, Claude 1  Manchester City striker Erling Haaland surpasses Ronaldo and Ibrahimov
+  q05 10566: you 1, Claude 0  Haaland: Man City think of titles every single day
+  q10 43831: you 1, Claude 0  Barcelona waiting to confirm return of former star after special lunch
+  q11 10716: you 1, Claude 2  Back-to-back Champions League finals a ‘gift’ from Luis Enrique to PSG
+  q12 48799: you 0, Claude 1  'He might have the whole summer off' - Alexi Lalas questions Gio Reyna
+  q13 25129: you 0, Claude 2  France squad World Cup 2026: Which players have made it to the showpie
+  q13 47864: you 0, Claude 2  'We are counting on him' - Carlo Ancelotti explains Neymar omission fr
+  q14 41287: you 1, Claude 0  When is the FA Cup first round draw? Time, TV channel, stream, teams &
+  q19 24284: you 0, Claude 2  Arsenal are champions! Eleven moments that decided the Premier League 
+  q19 37102: you 1, Claude 2  Gary Neville reveals Arsenal ‘bottle’ prediction as Premier League tit
+  q21 40556: you 2, Claude 1  Roy Keane brands Nottingham Forest players 'idiots' and blames them fo
+  q23 45554: you 0, Claude 2  Tigres star Lizbeth Ovalle reportedly set for NWSL switch in world-rec
+  q23 49053: you 1, Claude 0  Man City's rebuild continues! Cityzens set to target AC Milan midfield
+  q23 50934: you 2, Claude 0  Man Utd told they may have to pay massive fee for Benjamin Sesko despi
+  q24 46907: you 2, Claude 1  Real Madrid handed Vinicius Jr boost after Saudi Pro League end summer
+  q25 40474: you 2, Claude 1  Chelsea boss Enzo Maresca considers handing debut to 15-year-old compa
+  q26 10106: you 0, Claude 1  VAR in the Premier League: Technology Without Trust
+  q26 30563: you 1, Claude 2  An expert referee settles the matter... Did Al-Ittihad deserve a penal
+  q27 34371: you 1, Claude 2  Wolves share 'abhorrent' racist abuse aimed at Tolu Arokodare in furio
+  q30 25911: you 1, Claude 2  Barcelona risk UEFA sanctions after second breach, Chelsea and Aston V
+  q31 22922: you 1, Claude 0  Martin does not believe Rangers job is at risk after 9-1 Brugge rout
+  q32 44076: you 1, Claude 0  'It was stupidity!' - Kylian Mbappe makes surprise admission after mak
+  q32 51418: you 0, Claude 1  David de Gea hailed as 'stratospheric goalkeeper' as ex-Man Utd star h
+  q33 43958: you 2, Claude 1  Barcelona make decision on possible second knee operation for Gavi aft
+  q34 29310: you 2, Claude 0  One condition remains: Robertson is set to join an English giant
+  q35 42605: you 1, Claude 2  Man Utd close in on Senegal wonderkid after impressive trial as Ruben 
+  q35 50413: you 2, Claude 1  'Incredible player' - Enzo Fernandez tips teenage sensation to make sw
+  q36 35225: you 1, Claude 2  Marc Guehi, Endrick and the 10 best-value signings of the January tran
+  q36 44240: you 0, Claude 1  Harry Maguire to leave Man Utd?! Two Saudi Arabian clubs approach Engl
+  q38 21642: you 1, Claude 0  ´I feel good´ – Liverpool new boy Isak ready for first Premier League 
+  q38 46084: you 0, Claude 2  Premier League season to kick-off with moment of silence for Diogo Jot
+  q39 24340: you 0, Claude 2  Khadija Shaw scoops WSL Player of the Season award after firing Man Ci
+  q39 25406: you 1, Claude 2  Salah and Fernandes head shortlist for PFA Player of the Year award
+  q39 26210: you 0, Claude 2  Alisha Lehmann wins Leicester Women's Player of the Season award despi
+  q39 44152: you 0, Claude 1  'More to come' - England honour captain Harry Kane with special award 
+  q39 50194: you 1, Claude 2  EFL Awards: Sunderland's Jobe Bellingham scoops Championship young pla
+  q40 7737: you 0, Claude 1  Van de Ven delighted with Spurs’ ‘new ambition’ after ‘unacceptable’ s

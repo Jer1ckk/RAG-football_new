@@ -1,10 +1,11 @@
 """Retrieval-augmented answers: retrieve passages, ask the LLM to answer only from them, keep citations."""
 
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import date, datetime
 
-from sportsfinder.rag.providers import LLM, LLMError, Message
+from sportsfinder.rag.providers import LLM, THINK_BLOCK, LLMError, Message
 
 CITATION = re.compile(r"\[(\d+(?:\s*,\s*\d+)*)\]")
 
@@ -86,12 +87,35 @@ def clean_citations(text: str, valid: set[int]) -> tuple[str, list[int]]:
     return re.sub(r"[ \t]+([.,;])", r"\1", cleaned).strip(), cited
 
 
+NO_ANSWER = "The articles found do not answer this question."
+
+
+def finish(raw: str, sources: list[Source], llm: LLM) -> Answer:
+    text, cited = clean_citations(THINK_BLOCK.sub("", raw).strip(), {s.number for s in sources})
+    return Answer(text, sources, cited, model=llm.name, stale_note=staleness_note(sources, cited))
+
+
 def answer_question(question: str, sources: list[Source], llm: LLM) -> Answer:
     if not sources:
-        return Answer("The articles found do not answer this question.", [], [])
+        return Answer(NO_ANSWER, [], [])
     try:
         raw = llm.complete(build_prompt(question, sources))
     except LLMError as error:
         return Answer(None, sources, error=str(error))
-    text, cited = clean_citations(raw, {s.number for s in sources})
-    return Answer(text, sources, cited, model=llm.name, stale_note=staleness_note(sources, cited))
+    return finish(raw, sources, llm)
+
+
+def stream_answer(question: str, sources: list[Source], llm: LLM) -> Iterator[str | Answer]:
+    """Text pieces as the model writes them, then the finished Answer with its citations checked."""
+    if not sources:
+        yield Answer(NO_ANSWER, [], [])
+        return
+    pieces = []
+    try:
+        for piece in llm.stream(build_prompt(question, sources)):
+            pieces.append(piece)
+            yield piece
+    except LLMError as error:
+        yield Answer(None, sources, error=str(error))
+        return
+    yield finish("".join(pieces), sources, llm)

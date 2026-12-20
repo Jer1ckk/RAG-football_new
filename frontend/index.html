@@ -28,7 +28,7 @@
                placeholder="Try “salah injury” or “keeper blunder”">
         <button type="submit" name="action" value="search">Search</button>
         <button type="submit" name="action" value="ask" class="ask"
-                title="Write a short answer from the top 5 articles, with citations">Ask</button>
+                title="Write a short answer from up to 8 top articles, with citations">Ask</button>
       </form>
 
       <div class="controls">
@@ -63,7 +63,7 @@
 
     <section id="empty" class="empty">
       <h2>Not sure where to start?</h2>
-      <p>These queries show where the methods differ. Run one, then switch method to compare. Use Ask to get a short answer written from the top 5 articles.</p>
+      <p>These queries show where the methods differ. Run one, then switch method to compare. Use Ask to get a short answer written from up to 8 top articles.</p>
       <ul class="examples">
         <li><button type="button" data-q="Mohamed Salah injury">Mohamed Salah injury</button></li>
         <li><button type="button" data-q="keeper blunder">keeper blunder</button></li>
@@ -75,11 +75,12 @@
 
     <section id="fresh" class="just-in" hidden aria-labelledby="fresh-title">
       <h2 id="fresh-title">Just published</h2>
-      <p class="just-in-note">New articles that match your search. They will appear in the full ranking within a few minutes.</p>
+      <p id="fresh-note" class="just-in-note">New articles that match your search. They will appear in the full ranking within a few minutes.</p>
       <ul id="fresh-list"></ul>
     </section>
 
     <ol id="results" class="results" hidden></ol>
+    <nav id="pager" class="pager" aria-label="Result pages" hidden></nav>
   </main>
 
   <footer class="foot">

@@ -74,12 +74,12 @@ class StalenessTest(unittest.TestCase):
 class ProviderTest(unittest.TestCase):
     def test_env_selection(self):
         with patch.object(providers, "load_dotenv"), patch.dict("os.environ", {}, clear=True):
-            self.assertEqual(llm_from_env().name, "ollama/qwen3:8b")
+            llm = llm_from_env()
+            self.assertEqual((llm.name, llm.url), ("ollama/qwen3:8b", "http://localhost:11434"))
         with patch.object(providers, "load_dotenv"), patch.dict("os.environ", {"LLM_MODEL": "gemma3:4b"}, clear=True):
             self.assertEqual(llm_from_env().name, "ollama/gemma3:4b")
-        with patch.object(providers, "load_dotenv"), patch.dict("os.environ", {"LLM_PROVIDER": "groq"}, clear=True):
-            with self.assertRaisesRegex(LLMError, "GROQ_API_KEY"):
-                llm_from_env()
+        with patch.object(providers, "load_dotenv"), patch.dict("os.environ", {"OLLAMA_URL": "http://ollama.invalid/"}, clear=True):
+            self.assertEqual(llm_from_env().url, "http://ollama.invalid")
 
     def test_ollama_strips_thinking_and_sends_think_false(self):
         reply = {"message": {"content": "<think>hmm</think>\nSalah is out [1]."}}
@@ -87,10 +87,17 @@ class ProviderTest(unittest.TestCase):
             text = OllamaLLM("qwen3:8b").complete([providers.Message("user", "q")])
         self.assertEqual(text, "Salah is out [1].")
         self.assertFalse(post.call_args.args[1]["think"])
+        self.assertGreaterEqual(post.call_args.args[1]["options"]["num_ctx"], 8192)
+
+    def test_thinking_without_opening_tag_is_removed(self):
+        self.assertEqual(providers.THINK_BLOCK.sub("", "Let me see.\n</think>\n\nSalah is out [1].").strip(), "Salah is out [1].")
+        self.assertEqual(providers.THINK_BLOCK.sub("", "Salah is out [1]."), "Salah is out [1].")
 
     def test_unreachable_server(self):
         with self.assertRaisesRegex(LLMError, "could not reach"):
             OllamaLLM("x", "http://127.0.0.1:9").complete([providers.Message("user", "q")])
+        with self.assertRaisesRegex(LLMError, "could not reach"):
+            list(OllamaLLM("x", "http://127.0.0.1:9").stream([providers.Message("user", "q")]))
 
 
 if __name__ == "__main__":

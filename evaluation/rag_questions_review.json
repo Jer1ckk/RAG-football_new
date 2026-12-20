@@ -1,0 +1,7 @@
+{
+  "r033": {"fact_in_passages": true, "reason": "The passages say '10-match ban'; the pattern missed the number before a hyphen."},
+  "r035": {"fact_in_passages": false, "reason": "Nuno Mendes is named, but not as the penalty scorer against Nice."},
+  "r045": {"fact_in_passages": false, "reason": "Nashville is named, but not the 4-0 playoff win."},
+  "r074": {"expected": [["14\\.2", "16\\.5", "14 ?m", "14 million"]], "reason": "Most passages give the same fee as 14m pounds (16.5m euros)."},
+  "r079": {"fact_in_passages": false, "reason": "Foden is named, but for a different match."}
+}

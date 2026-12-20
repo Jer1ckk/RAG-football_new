@@ -13,6 +13,8 @@ const answerNote = document.getElementById("answer-note");
 const answerStale = document.getElementById("answer-stale");
 const freshBox = document.getElementById("fresh");
 const freshList = document.getElementById("fresh-list");
+const freshNote = document.getElementById("fresh-note");
+const FRESH_NOTE = freshNote.textContent;
 
 function renderFresh(data) {
   const fresh = data.fresh ?? [];
@@ -28,6 +30,9 @@ function renderFresh(data) {
     li.append(link, meta);
     return li;
   }));
+  freshNote.textContent = data.answer
+    ? "New articles that match your question. They are not used in this answer yet. Ask again in a few minutes to include them in the search."
+    : FRESH_NOTE;
   freshBox.hidden = fresh.length === 0;
 }
 
@@ -49,7 +54,11 @@ const SCORE_LABELS = {
   tfidf: "Cosine similarity (TF-IDF)",
   vector: "Cosine similarity (embeddings)",
 };
+const PAGE_SIZE = 10;
+const MAX_RESULTS = 50; // fetched once, then paged in the browser so ranks never shift between pages
+const pager = document.getElementById("pager");
 let controller = null;
+let current = null; // the last plain search: { key, data }
 
 function selectedMethod() {
   return form.ownerDocument.querySelector('input[name="method"]:checked').value;
@@ -90,7 +99,7 @@ function showAnswer(data) {
     answerBox.classList.remove("failed");
     renderAnswer(data.answer);
     const seconds = (data.took_ms / 1000).toFixed(1);
-    answerNote.textContent = `Written by ${data.model} from the top ${data.sources.length} results, in ${seconds} s. Check the cited articles before relying on it.`;
+    answerNote.textContent = `Written by ${data.model} from the ${data.sources.length} articles below, in ${seconds} s. Check the cited articles before relying on it.`;
     answerStale.textContent = data.stale_note ?? "";
     answerStale.hidden = !data.stale_note;
   } else {
@@ -101,7 +110,41 @@ function showAnswer(data) {
   }
 }
 
-function render(data, cited = []) {
+function searchKey() {
+  return JSON.stringify([input.value.trim(), selectedMethod(), recency.checked]);
+}
+
+function renderPager(page, pages) {
+  pager.hidden = pages < 2;
+  const button = (label, target, name) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = label;
+    b.dataset.page = target;
+    if (name) b.setAttribute("aria-label", name);
+    b.disabled = target < 1 || target > pages;
+    if (target === page) b.setAttribute("aria-current", "page");
+    return b;
+  };
+  pager.replaceChildren(
+    button("Previous", page - 1, "Previous page"),
+    ...Array.from({ length: pages }, (_, i) => button(i + 1, i + 1, `Page ${i + 1}`)),
+    button("Next", page + 1, "Next page"),
+  );
+}
+
+// Show one page of the last search; out-of-range pages (hand-edited URLs) are clamped.
+function showPage(page) {
+  const { data } = current;
+  const pages = Math.max(1, Math.ceil(data.results.length / PAGE_SIZE));
+  page = Math.min(Math.max(1, page || 1), pages);
+  render(data, [], page);
+  renderPager(page, pages);
+  if (!list.hidden) statusEl.textContent += freshnessNote(data);
+}
+
+// page: show only that page of results; null shows them all (used by Ask).
+function render(data, cited = [], page = null) {
   list.replaceChildren();
   list.classList.remove("fresh");
   const results = data.results;
@@ -111,7 +154,9 @@ function render(data, cited = []) {
     return;
   }
   const top = Math.max(...results.map((r) => r.score)) || 1;
-  for (const r of results) {
+  const first = page ? (page - 1) * PAGE_SIZE : 0;
+  const shown = page ? results.slice(first, first + PAGE_SIZE) : results;
+  for (const r of shown) {
     const node = template.content.cloneNode(true);
     node.querySelector(".result").id = `r-${r.rank}`;
     if (cited.includes(r.rank)) node.querySelector(".cited-badge").hidden = false;
@@ -133,13 +178,64 @@ function render(data, cited = []) {
   void list.offsetWidth; // restart the bar animation for each new ranking
   list.classList.add("fresh");
   const boost = data.recency ? ", with recent articles boosted" : "";
-  setStatus(`${results.length} results for “${data.query}” using ${METHOD_NAMES[data.method]}${boost}, in ${Math.round(data.took_ms)} ms.`);
+  const total = results.length === MAX_RESULTS ? `the top ${MAX_RESULTS}` : results.length;
+  const range = shown.length < results.length
+    ? `Results ${first + 1}–${first + shown.length} of ${total}`
+    : `${results.length} ${results.length === 1 ? "result" : "results"}`;
+  setStatus(`${range} for “${data.query}” using ${METHOD_NAMES[data.method]}${boost}, in ${Math.round(data.took_ms)} ms.`);
 }
 
-async function search({ push = true, ask = false } = {}) {
+// Read /api/ask/stream: one JSON object per line. Shows the articles first, then the answer as it is written.
+async function streamAnswer(body, signal) {
+  const response = await fetch("/api/ask/stream", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal,
+  });
+  if (!response.ok) {
+    const problem = await response.json().catch(() => ({}));
+    throw new Error(typeof problem.detail === "string" ? problem.detail : `Server returned ${response.status}`);
+  }
+  const data = {};
+  let text = "";
+  const handle = (event) => {
+    const { type, ...fields } = event;
+    if (type === "token") {
+      if (!text) answerText.classList.remove("pending");
+      text += event.text;
+      renderAnswer(text);
+      return;
+    }
+    Object.assign(data, fields);
+    if (type === "results") {
+      render({ ...data, took_ms: data.search_ms });
+    } else if (type === "done") {
+      showAnswer(data);
+      render({ ...data, took_ms: data.search_ms }, data.cited);
+      answerBox.setAttribute("aria-busy", "false");
+    } else if (type === "fresh") {
+      renderFresh(data);
+      if (!list.hidden) statusEl.textContent += freshnessNote(data);
+    }
+  };
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += value;
+    const lines = buffer.split("\n");
+    buffer = lines.pop();
+    for (const line of lines) if (line.trim()) handle(JSON.parse(line));
+  }
+  if (data.answer === undefined) throw new Error("the answer was cut off");
+}
+
+async function search({ push = true, ask = false, page = 1 } = {}) {
   const q = input.value.trim();
   if (!q) return;
-  const params = new URLSearchParams({ q, method: selectedMethod(), k: "10" });
+  const params = new URLSearchParams({ q, method: selectedMethod() });
   if (recency.checked) params.set("recency", "true");
   if (ask) params.set("ask", "1");
   if (push) history.pushState(null, "", `?${params}`);
@@ -147,37 +243,34 @@ async function search({ push = true, ask = false } = {}) {
   controller?.abort();
   controller = new AbortController();
   empty.hidden = true;
+  current = null;
+  pager.hidden = true;
+  const key = searchKey();
   try {
     let data;
     if (ask) {
       answerBox.hidden = false;
       answerBox.classList.remove("failed");
       answerText.classList.add("pending");
-      answerText.textContent = "Reading the top 5 articles and writing an answer. A local model can take 10 to 30 seconds.";
+      answerText.textContent = "Reading up to 8 top articles. The answer will appear here as it is written.";
       answerNote.textContent = "";
       answerStale.hidden = true;
       list.hidden = true;
       setStatus("");
-      const response = await fetch("/api/ask", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ q, method: selectedMethod(), recency: recency.checked }),
-        signal: controller.signal,
-      });
-      data = await response.json();
-      if (!response.ok) throw new Error(data.detail ?? `Server returned ${response.status}`);
-      showAnswer(data);
-      data.took_ms = data.search_ms;
+      freshBox.hidden = true;
+      answerBox.setAttribute("aria-busy", "true"); // screen readers wait for the finished answer
+      await streamAnswer({ q, method: selectedMethod(), recency: recency.checked }, controller.signal);
+      return;
     } else {
       answerBox.hidden = true;
       setStatus("Searching…");
-      const response = await fetch(`/api/search?${params}`, { signal: controller.signal });
+      const response = await fetch(`/api/search?${params}&k=${MAX_RESULTS}`, { signal: controller.signal });
       data = await response.json();
       if (!response.ok) throw new Error(data.detail ?? `Server returned ${response.status}`);
     }
-    render(data, data.cited ?? []);
+    current = { key, data };
+    showPage(page);
     renderFresh(data);
-    if (!list.hidden) statusEl.textContent += freshnessNote(data);
   } catch (error) {
     if (error.name === "AbortError") return;
     list.hidden = true;
@@ -193,9 +286,16 @@ function loadFromUrl() {
   const method = params.get("method");
   if (method && METHOD_NAMES[method]) document.getElementById(`m-${method}`).checked = true;
   recency.checked = params.get("recency") === "true";
-  if (input.value) {
-    search({ push: false, ask: params.get("ask") === "1" });
+  const ask = params.get("ask") === "1";
+  const page = parseInt(params.get("page"), 10) || 1;
+  if (input.value && !ask && current?.key === searchKey()) {
+    showPage(page); // Back/Forward between pages of the same search needs no new request
+  } else if (input.value) {
+    search({ push: false, ask, page });
   } else {
+    controller?.abort();
+    current = null;
+    pager.hidden = true;
     list.hidden = true;
     answerBox.hidden = true;
     freshBox.hidden = true;
@@ -242,6 +342,16 @@ empty.addEventListener("click", (event) => {
   if (!button) return;
   input.value = button.dataset.q;
   search();
+});
+pager.addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-page]");
+  if (!button || !current) return;
+  const params = new URLSearchParams(location.search);
+  params.set("page", button.dataset.page);
+  history.pushState(null, "", `?${params}`);
+  showPage(Number(button.dataset.page));
+  statusEl.scrollIntoView({ block: "start" });
+  pager.querySelector('[aria-current="page"]')?.focus({ preventScroll: true });
 });
 window.addEventListener("popstate", loadFromUrl);
 

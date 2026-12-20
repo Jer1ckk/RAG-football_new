@@ -3,13 +3,15 @@
 Trigger: the newest result is older than STALE_HOURS and no check ran in the last MIN_INTERVAL.
 Check: crawl the first listing page of each site (subprocess, hard TIMEOUT seconds).
 Articles in MySQL but not yet in the main indexes (from this check or the hourly job) are kept in a
-small in-memory BM25 index and shown as "just published" matches. After a check that found
+small in-memory BM25 index and shown as "just published" matches, if they were published in the last
+FRESH_HOURS and contain enough of the query's words. After a check that found
 something, a full index update starts in the background, and the app reloads when it is done.
 
 Settings (root .env): TOPUP=on|off (default on).
 """
 
 import json
+import math
 import os
 import subprocess
 import sys
@@ -26,6 +28,14 @@ from sportsfinder.config import BACKEND_DIR, ENV_PATH, INDEX_DIR
 STALE_HOURS = 6
 MIN_INTERVAL = 10 * 60
 TIMEOUT = 15
+FRESH_HOURS = 48  # older articles can be unindexed too (a late crawl), but they are not news
+# Words that say "give me news" rather than what about; matching them proves nothing.
+GENERIC_WORDS = "latest recent new news today did does football soccer"
+
+
+def required_matches(terms: int) -> int:
+    """How many distinct query terms an article must contain: all of 1-2, two thirds of longer queries."""
+    return terms if terms <= 2 else math.ceil(terms * 2 / 3)
 
 
 def crawl_first_pages(timeout: int = TIMEOUT) -> str:
@@ -59,6 +69,10 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def _age(published: datetime) -> timedelta:
+    return _now() - (published if published.tzinfo else published.replace(tzinfo=timezone.utc))
+
+
 class TopUp:
     def __init__(self, crawl: Callable[[], str] = crawl_first_pages,
                  indexed_max: Callable[[], int] = indexed_max_id,
@@ -74,6 +88,7 @@ class TopUp:
         self.state = {"last_checked": None, "last_result": None, "new_articles": 0}
         self._pool: list = []
         self._pool_index = None
+        self._pool_terms: dict[int, set[str]] = {}
         self._pool_after: int | None = None
 
     @classmethod
@@ -86,9 +101,7 @@ class TopUp:
         dates = [d for d in published if d is not None]
         if not dates:
             return True
-        newest = max(dates)
-        newest = newest if newest.tzinfo else newest.replace(tzinfo=timezone.utc)
-        return _now() - newest > self.stale
+        return _age(max(dates)) > self.stale
 
     def due(self) -> bool:
         return self._last_check is None or self.clock() - self._last_check >= self.min_interval
@@ -124,18 +137,29 @@ class TopUp:
         self._pool_after = after
         self._pool_index = None
         if self._pool:
-            from sportsfinder.indexing.preprocess import document_text
+            from sportsfinder.indexing.preprocess import DEFAULT_ANALYZER, document_text
             from sportsfinder.retrieval.bm25 import Bm25Retriever
 
             self._pool_index = Bm25Retriever.build((a.id, document_text(a.title, a.content)) for a in self._pool)
+            self._pool_terms = {a.id: set(DEFAULT_ANALYZER(document_text(a.title, a.content))) for a in self._pool}
 
     def search(self, query: str, k: int = 3, exclude: set[int] = frozenset()) -> list[tuple[object, float]]:
         self.refresh_pool()
         if self._pool_index is None:
             return []
-        articles = {a.id: a for a in self._pool}
-        hits = self._pool_index.search(query, k + len(exclude))
-        return [(articles[h.article_id], h.score) for h in hits if h.score > 0 and h.article_id not in exclude][:k]
+        from sportsfinder.indexing.preprocess import DEFAULT_ANALYZER
+
+        words = set(DEFAULT_ANALYZER(query))
+        terms = words - set(DEFAULT_ANALYZER(GENERIC_WORDS)) or words
+        needed = required_matches(len(terms))
+        limit = timedelta(hours=FRESH_HOURS)
+        eligible = {a.id: a for a in self._pool
+                    if a.id not in exclude and a.published_at and _age(a.published_at) <= limit
+                    and len(terms & self._pool_terms[a.id]) >= needed}
+        if not eligible:
+            return []
+        hits = self._pool_index.search(query, len(self._pool))
+        return [(eligible[h.article_id], h.score) for h in hits if h.score > 0 and h.article_id in eligible][:k]
 
     def status(self) -> dict:
         return {**self.state, "unindexed_articles": len(self._pool)}

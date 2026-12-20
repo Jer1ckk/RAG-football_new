@@ -178,7 +178,7 @@ a { color: inherit; }
   font-variant-numeric: tabular-nums;
 }
 
-.result:first-child .rank { color: var(--pitch); font-size: 2.6rem; }
+.result[id="r-1"] .rank { color: var(--pitch); font-size: 2.6rem; }
 
 .title {
   margin: 0;
@@ -269,7 +269,7 @@ a { color: inherit; }
   .search { flex-direction: column; }
   .search button { padding: 0.8rem; }
   .result { grid-template-columns: 2.25rem 1fr; gap: 0 0.75rem; }
-  .rank, .result:first-child .rank { font-size: var(--step-1); }
+  .rank, .result[id="r-1"] .rank { font-size: var(--step-1); }
 }
 
 /* Navigation shared by all pages */
@@ -499,3 +499,20 @@ kbd {
   background: #FBEFD0;
   border-radius: 4px;
 }
+
+/* Result pages */
+.pager { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.4rem; margin-top: 1.5rem; }
+.pager[hidden] { display: none; }
+.pager button {
+  min-width: 2.5rem;
+  padding: 0.6rem 0.8rem;
+  font: 600 var(--step-0)/1 var(--display);
+  color: var(--pitch);
+  background: transparent;
+  border: 1.5px solid var(--line);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.pager button:hover:not(:disabled) { border-color: var(--turf); }
+.pager button[aria-current="page"] { color: var(--chalk); background: var(--pitch); border-color: var(--pitch); }
+.pager button:disabled { opacity: 0.4; cursor: default; }

@@ -16,6 +16,7 @@ from datetime import datetime
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -27,6 +28,7 @@ FRONTEND_DIR = PROJECT_ROOT / "frontend"
 RESULTS_DIR = PROJECT_ROOT / "evaluation" / "results"
 SNIPPET_WORDS = 45
 RELOAD_CHECK_SECONDS = 10  # how often requests check whether the indexes changed on disk
+PAGE_SIZE = 10     # results per page in the frontend
 RAG_SOURCES = 8   # passages given to the LLM
 RAG_DEPTH = 15    # results searched to find them
 PASSAGE_WORDS = 300
@@ -207,11 +209,13 @@ def create_app(engine_factory: Callable[[], SearchEngine] = load_engine, refresh
             })
         return results, articles, elapsed_ms
 
-    def freshness(q: str, results: list[dict]) -> dict:
-        """Check the sites if the results are all old, and find matches among not-yet-indexed articles."""
+    def freshness(q: str, results: list[dict], judge: int | None = None) -> dict:
+        """Check the sites if the results are all old, and find matches among not-yet-indexed articles.
+        judge: decide "old" from only the first this-many results (None = all of them)."""
         if topup is None:
             return {"fresh": [], "freshness": None}
-        published = [datetime.fromisoformat(r["published_at"]) if r["published_at"] else None for r in results]
+        published = [datetime.fromisoformat(r["published_at"]) if r["published_at"] else None
+                     for r in results[:judge]]
         checked_now = topup.maybe_check(published)
         fresh = [{
             "article_id": a.id, "score": round(score, 4), "title": a.title, "source": a.source,
@@ -229,15 +233,14 @@ def create_app(engine_factory: Callable[[], SearchEngine] = load_engine, refresh
     ):
         results, _, elapsed_ms = run_search(q, method, k, recency)
         return {"query": q, "method": method, "recency": recency, "took_ms": round(elapsed_ms, 1),
-                "results": results, **freshness(q, results)}
+                "results": results, **freshness(q, results, judge=PAGE_SIZE)}
 
-    @app.post("/api/ask")
-    def ask(body: AskRequest):
-        from sportsfinder.rag.answer import Source, answer_question
+    def prepare_ask(body: AskRequest):
+        """Everything before the model writes: (all results, sources, response fields, model, setup error)."""
+        from sportsfinder.rag.answer import Source
         from sportsfinder.rag.providers import LLMError
 
         e = engine()
-        started = time.perf_counter()
         results, articles, search_ms = run_search(body.q, body.method, RAG_DEPTH, body.recency)
         if not body.recency and e.recency is not None:
             # Answers must not present old news as current, so fuse the relevance ranking with the
@@ -246,7 +249,8 @@ def create_app(engine_factory: Callable[[], SearchEngine] = load_engine, refresh
             results = fuse_rankings([results, recent])[:RAG_DEPTH]
             articles = {**articles, **recent_articles}
             search_ms += recent_ms
-        top = distinct_by_title(results)[:RAG_SOURCES]
+        # The page lists exactly the articles the LLM reads, numbered 1..n to match the citations.
+        top = [{**r, "rank": i} for i, r in enumerate(distinct_by_title(results)[:RAG_SOURCES], 1)]
         ids = [r["article_id"] for r in top]
         passages = e.passages(body.q, ids) if e.passages else {}
         sources = [
@@ -255,26 +259,50 @@ def create_app(engine_factory: Callable[[], SearchEngine] = load_engine, refresh
                    passage=passages.get(r["article_id"]) or snippet(articles[r["article_id"]].content, PASSAGE_WORDS))
             for r in top
         ]
+        fields = {
+            "query": body.q, "method": body.method, "recency": body.recency,
+            "ranking": "recency only" if body.recency else ("relevance + recency (RRF)" if e.recency else "relevance"),
+            "sources": [s.number for s in sources], "search_ms": round(search_ms, 1), "results": top,
+        }
         try:
             if e.llm_factory is None:
                 raise LLMError("no language model is configured")
-            llm = e.llm_factory()
+            return results, sources, fields, e.llm_factory(), None
         except LLMError as error:
-            llm, setup_error = None, str(error)
-        if llm is None:
-            answer_text, cited, model, error, stale_note = None, [], None, setup_error, None
-        else:
-            answer = answer_question(body.q, sources, llm)
-            answer_text, cited, model, error = answer.text, answer.cited, answer.model, answer.error
-            stale_note = answer.stale_note
-        return {
-            "query": body.q, "method": body.method, "recency": body.recency,
-            "ranking": "recency only" if body.recency else ("relevance + recency (RRF)" if e.recency else "relevance"),
-            "answer": answer_text, "cited": cited, "model": model, "error": error, "stale_note": stale_note,
-            "sources": [s.number for s in sources],
-            "took_ms": round((time.perf_counter() - started) * 1000, 1), "search_ms": round(search_ms, 1),
-            "results": results, **freshness(body.q, results),
-        }
+            return results, sources, fields, None, str(error)
+
+    def answer_fields(answer, started: float) -> dict:
+        return {"answer": answer.text, "cited": answer.cited, "model": answer.model, "error": answer.error,
+                "stale_note": answer.stale_note, "took_ms": round((time.perf_counter() - started) * 1000, 1)}
+
+    @app.post("/api/ask")
+    def ask(body: AskRequest):
+        from sportsfinder.rag.answer import Answer, answer_question
+
+        started = time.perf_counter()
+        results, sources, fields, llm, setup_error = prepare_ask(body)
+        answer = answer_question(body.q, sources, llm) if llm else Answer(None, sources, error=setup_error)
+        return {**fields, **answer_fields(answer, started), **freshness(body.q, results)}
+
+    @app.post("/api/ask/stream")
+    def ask_stream(body: AskRequest):
+        """The same answer as /api/ask, as one JSON object per line: results, then token..., done, fresh."""
+        from sportsfinder.rag.answer import Answer, stream_answer
+
+        started = time.perf_counter()
+        results, sources, fields, llm, setup_error = prepare_ask(body)  # before streaming, so bad requests still get a 400
+
+        def events():
+            yield {"type": "results", **fields}
+            for part in stream_answer(body.q, sources, llm) if llm else [Answer(None, sources, error=setup_error)]:
+                if isinstance(part, str):
+                    yield {"type": "token", "text": part}
+                else:
+                    yield {"type": "done", **answer_fields(part, started)}
+            yield {"type": "fresh", **freshness(body.q, results)}  # last: it may spend seconds checking the sites
+
+        return StreamingResponse((json.dumps(e, ensure_ascii=False) + "\n" for e in events()),
+                                 media_type="application/x-ndjson", headers={"Cache-Control": "no-cache"})
 
     @app.get("/api/index/term/{word}")
     def term(word: str, limit: int = Query(10, ge=1, le=100)):

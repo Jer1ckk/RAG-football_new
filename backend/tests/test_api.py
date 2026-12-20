@@ -25,6 +25,9 @@ class EchoLLM:
         self.prompt = messages[1].content
         return "Salah was injured [1], see also [9]."
 
+    def stream(self, messages):
+        yield from ["Salah was ", "injured [1]", ", see also [9]."]
+
 
 def fake_engine(results_dir: Path, llm_factory=EchoLLM) -> SearchEngine:
     tfidf = TfidfRetriever.build(DOCS)
@@ -101,18 +104,53 @@ class AskTest(unittest.TestCase):
         self.assertEqual(body["cited"], [1])
         self.assertEqual(body["sources"], [1])  # result 2 repeats result 1's title, so it is skipped
         self.assertEqual(body["model"], "fake/echo")
-        self.assertEqual([r["article_id"] for r in body["results"]], [10, 13])
+        self.assertEqual([r["article_id"] for r in body["results"]], [10])  # only what the LLM read
 
     def test_ask_without_model_still_returns_results(self):
         from sportsfinder.rag.providers import LLMError
 
         def broken():
-            raise LLMError("set GROQ_API_KEY in .env to use groq")
+            raise LLMError("could not reach http://localhost:11434")
 
         body = self.client_for(broken).post("/api/ask", json={"q": "salah injury", "method": "bm25"}).json()
         self.assertIsNone(body["answer"])
-        self.assertIn("GROQ_API_KEY", body["error"])
-        self.assertEqual(len(body["results"]), 2)
+        self.assertIn("could not reach", body["error"])
+        self.assertEqual([r["article_id"] for r in body["results"]], [10])
+
+    def stream_events(self, llm_factory):
+        import json
+
+        response = self.client_for(llm_factory).post("/api/ask/stream", json={"q": "salah injury", "method": "bm25"})
+        self.assertEqual(response.status_code, 200)
+        return [json.loads(line) for line in response.text.splitlines()]
+
+    def test_stream_sends_results_then_text_then_checked_answer(self):
+        events = self.stream_events(EchoLLM)
+        self.assertEqual([e["type"] for e in events], ["results", "token", "token", "token", "done", "fresh"])
+        self.assertEqual([r["article_id"] for r in events[0]["results"]], [10])
+        self.assertEqual("".join(e["text"] for e in events[1:4]), "Salah was injured [1], see also [9].")
+        self.assertEqual(events[4]["answer"], "Salah was injured [1], see also.")  # the bad citation is removed
+        self.assertEqual(events[4]["cited"], [1])
+
+    def test_stream_reports_model_failures(self):
+        from sportsfinder.rag.providers import LLMError
+
+        class Breaks(EchoLLM):
+            def stream(self, messages):
+                yield "Salah"
+                raise LLMError("model stopped")
+
+        def missing():
+            raise LLMError("not configured")
+
+        for factory, message in ((Breaks, "model stopped"), (missing, "not configured")):
+            done = next(e for e in self.stream_events(factory) if e["type"] == "done")
+            self.assertIsNone(done["answer"])
+            self.assertEqual(done["error"], message)
+
+    def test_stream_validation(self):
+        client = self.client_for(EchoLLM)
+        self.assertEqual(client.post("/api/ask/stream", json={"q": "x", "method": "nope"}).status_code, 400)
 
     def test_ask_validation(self):
         client = self.client_for(EchoLLM)

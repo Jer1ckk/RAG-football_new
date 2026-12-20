@@ -63,6 +63,28 @@ class TopUpTest(unittest.TestCase):
         self.assertEqual(topup.search("salah", exclude={500}), [])
         self.assertEqual(topup.search("arsenal"), [])
 
+    def test_weak_matches_are_left_out(self):
+        other = Article(501, "Arsenal defender out", "The defender has an injury.", NOW, "GOAL", "https://goal/501")
+        topup, _ = make(crawl_adds=[FRESH, other])
+        topup.check()
+
+        def found(query):
+            return [a.id for a, _ in topup.search(query)]
+
+        self.assertEqual(found("salah injury"), [500])  # 501 only shares "injury"
+        self.assertEqual(found("latest salah news today"), [500])  # generic words are not required
+        self.assertEqual(found("salah injury training liverpool"), [500])  # 3 of 4 is enough
+        self.assertEqual(found("salah contract liverpool"), [])  # 1 of 3 is not
+
+    def test_only_recent_dated_articles_are_fresh(self):
+        def salah(id, published):
+            return Article(id, "Salah injury", "Salah has an injury.", published, "GOAL", f"https://goal/{id}")
+
+        topup, _ = make(crawl_adds=[salah(501, NOW - timedelta(hours=47)), salah(502, NOW - timedelta(hours=49)),
+                                    salah(503, None)])
+        topup.check()
+        self.assertEqual([a.id for a, _ in topup.search("salah injury")], [501])
+
 
 class ApiFreshnessTest(unittest.TestCase):
     def test_search_includes_fresh_matches(self):

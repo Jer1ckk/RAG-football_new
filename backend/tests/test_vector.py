@@ -43,10 +43,13 @@ class VectorTest(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.directory = Path(self.temp.name)
-        self.retriever = VectorRetriever(self.directory, BagOfWordsEmbedder())
+        self.addCleanup(self.temp.cleanup)  # cleanups run last to first, so the databases close before this
+        self.retriever = self.open()
 
-    def tearDown(self):
-        self.temp.cleanup()
+    def open(self, embedder=None):
+        retriever = VectorRetriever(self.directory, embedder or BagOfWordsEmbedder())
+        self.addCleanup(retriever.client.close)  # Windows cannot delete files ChromaDB still has open
+        return retriever
 
     def test_search_groups_chunks_by_article(self):
         manifest = self.retriever.add(items(ARTICLES))
@@ -61,7 +64,7 @@ class VectorTest(unittest.TestCase):
 
     def test_resume_skips_done_articles(self):
         self.retriever.add(items(ARTICLES[:2]))
-        again = VectorRetriever(self.directory, BagOfWordsEmbedder())
+        again = self.open(BagOfWordsEmbedder())
         manifest = again.add(items(ARTICLES))
         self.assertEqual(manifest["count"], 3)
         self.assertEqual(manifest["max_article_id"], 3)
@@ -72,14 +75,10 @@ class VectorTest(unittest.TestCase):
         other = BagOfWordsEmbedder()
         other.name = "another-model"
         with self.assertRaises(ValueError):
-            VectorRetriever(self.directory, other).add(items(ARTICLES))
+            self.open(other).add(items(ARTICLES))
 
     def test_empty(self):
         self.assertEqual(self.retriever.search("salah"), [])
-
-    def test_chunk_text_lookup(self):
-        self.retriever.add(items(ARTICLES[:1]))
-        self.assertTrue(self.retriever.chunks_for(["1-0"])["1-0"].startswith("Salah injury\n"))
 
 
 if __name__ == "__main__":

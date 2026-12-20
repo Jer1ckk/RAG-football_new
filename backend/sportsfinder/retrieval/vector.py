@@ -157,13 +157,6 @@ class VectorRetriever:
             best.setdefault(int(metadata["article_id"]), document)  # results arrive best first
         return best
 
-    def chunks_for(self, chunk_ids: list[str]) -> dict[str, str]:
-        """Chunk texts by id (used by RAG to build the LLM context)."""
-        if not chunk_ids:
-            return {}
-        result = self.collection.get(ids=chunk_ids, include=["documents"])
-        return dict(zip(result["ids"], result["documents"]))
-
 
 def timed(progress_every: float = 30.0) -> Callable[[dict], None]:
     started = time.perf_counter()

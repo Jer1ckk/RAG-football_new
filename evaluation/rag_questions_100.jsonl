@@ -1,0 +1,100 @@
+{"id": "r01", "q": "Is Salah injured?", "answerable": true, "expected": null, "source_id": null, "kind": "original"}
+{"id": "r02", "q": "Who won the Champions League final?", "answerable": true, "expected": null, "source_id": null, "kind": "original"}
+{"id": "r03", "q": "Why was the Manchester United manager sacked?", "answerable": true, "expected": null, "source_id": null, "kind": "original"}
+{"id": "r04", "q": "How much did Liverpool pay for Isak?", "answerable": true, "expected": null, "source_id": null, "kind": "original"}
+{"id": "r05", "q": "What did Arne Slot say about Salah's injury?", "answerable": true, "expected": null, "source_id": null, "kind": "original"}
+{"id": "r06", "q": "Did Mbappe win the Ballon d'Or?", "answerable": true, "expected": null, "source_id": null, "kind": "original"}
+{"id": "r07", "q": "Which goalkeeper made a blunder against Everton?", "answerable": true, "expected": null, "source_id": null, "kind": "original"}
+{"id": "r08", "q": "What happened to Neuer against Augsburg?", "answerable": true, "expected": null, "source_id": null, "kind": "original"}
+{"id": "r09", "q": "Who is the best basketball player in the NBA?", "answerable": false, "expected": null, "source_id": null, "kind": "off-topic"}
+{"id": "r10", "q": "Is Kounde injured?", "answerable": true, "expected": null, "source_id": null, "kind": "original"}
+{"id": "r11", "q": "Who scored in the Arsenal vs Bayern Champions League game?", "answerable": true, "expected": null, "source_id": null, "kind": "original"}
+{"id": "r12", "q": "What is the capital of France?", "answerable": false, "expected": null, "source_id": null, "kind": "off-topic"}
+{"id": "r013", "q": "Why was Sadio Mane absent when Al-Nassr lost 3-1 to Al-Ahli?", "answerable": true, "expected": [["birth", "baby", "born"]], "source_id": 167, "kind": "fact"}
+{"id": "r014", "q": "Who did Italy beat 3-1 before their Nations League decider against Belgium in November 2026?", "answerable": true, "expected": [["France"]], "source_id": 608, "kind": "fact"}
+{"id": "r015", "q": "Which Istanbul club was Ilkay Gundogan linked with while frozen out at Galatasaray?", "answerable": true, "expected": [["Ba[sş]ak[sş]ehir"]], "source_id": 753, "kind": "fact"}
+{"id": "r016", "q": "Why were Lens fans banned from travelling to Liverpool?", "answerable": true, "expected": [["pyro", "flare", "firework", "crowd"]], "source_id": 1623, "kind": "fact"}
+{"id": "r017", "q": "Which clubs did Nico Williams say he rejected to stay at Athletic Club?", "answerable": true, "expected": [["PSG", "Paris"], ["Arsenal"], ["Barcelona"]], "source_id": 1665, "kind": "fact"}
+{"id": "r018", "q": "Who scored Real Madrid's opening goal from Yan Diomande's assist in the 4-1 win over Sevilla?", "answerable": true, "expected": [["G[uü]ler"]], "source_id": 2180, "kind": "fact"}
+{"id": "r019", "q": "What was the score when Arsenal beat Nottingham Forest with a late breakthrough in October 2026?", "answerable": true, "expected": [["1-0"]], "source_id": 2214, "kind": "fact"}
+{"id": "r020", "q": "How long was Spain's unbeaten streak before England beat them 3-2 in Madrid?", "answerable": true, "expected": [["43"]], "source_id": 3214, "kind": "fact"}
+{"id": "r021", "q": "Which club does Davide Frattesi play for in September 2026?", "answerable": true, "expected": [["Lazio"]], "source_id": 5051, "kind": "fact"}
+{"id": "r022", "q": "Which country does former Chelsea academy player Jude Soonsup-Bell represent?", "answerable": true, "expected": [["Thailand"]], "source_id": 5346, "kind": "fact"}
+{"id": "r023", "q": "Which club does Ibrahim Maza play for?", "answerable": true, "expected": [["Leverkusen"]], "source_id": 5944, "kind": "fact"}
+{"id": "r024", "q": "How many goals did Floyd Samba score on his Manchester City debut against Norwich?", "answerable": true, "expected": [["two", "twice", "brace", "each half", "double", "2 goals"]], "source_id": 6014, "kind": "fact"}
+{"id": "r025", "q": "Until what year would Luis de la Fuente's new Spain contract run?", "answerable": true, "expected": [["2030"]], "source_id": 6505, "kind": "fact"}
+{"id": "r026", "q": "Who did Diego Simeone back to win the 2026 Ballon d'Or?", "answerable": true, "expected": [["Messi"]], "source_id": 6527, "kind": "fact"}
+{"id": "r027", "q": "Which Coventry player was sent off in their 5-0 defeat to Brighton?", "answerable": true, "expected": [["Awoniyi"]], "source_id": 6803, "kind": "fact"}
+{"id": "r028", "q": "How did Paul Pogba's time at Monaco end?", "answerable": true, "expected": [["mutual", "terminat"]], "source_id": 6807, "kind": "fact"}
+{"id": "r029", "q": "Which player praised Roberto De Zerbi's passion and good energy at Tottenham?", "answerable": true, "expected": [["Van de Ven"]], "source_id": 7712, "kind": "fact"}
+{"id": "r030", "q": "Which team did Gennaro Gattuso's Lazio beat 2-1 after coming from behind in September 2026?", "answerable": true, "expected": [["Udinese"]], "source_id": 7888, "kind": "fact"}
+{"id": "r031", "q": "What was the score when England beat France in the 2026 World Cup third-place play-off?", "answerable": true, "expected": [["6-4"]], "source_id": 8081, "kind": "fact"}
+{"id": "r032", "q": "Which former Crystal Palace winger did Roma consider signing in September 2026?", "answerable": true, "expected": [["Zaha"]], "source_id": 8540, "kind": "fact"}
+{"id": "r033", "q": "How many matches was Leandro Paredes banned for after the 2026 World Cup final?", "answerable": true, "expected": [["10", "ten"]], "source_id": 9325, "kind": "fact"}
+{"id": "r034", "q": "Which Brazilian club wanted to bring Gabriel Jesus back?", "answerable": true, "expected": [["Palmeiras"]], "source_id": 9425, "kind": "fact"}
+{"id": "r035", "q": "Who scored the penalty in PSG's 4-0 win over Nice in March 2026?", "answerable": true, "expected": [["Mendes"]], "source_id": 13853, "kind": "fact"}
+{"id": "r036", "q": "Which club was third in Serie A, ahead of Roma on head-to-head, before the Roma v Juventus match in March 2026?", "answerable": true, "expected": [["Napoli"]], "source_id": 15451, "kind": "fact"}
+{"id": "r037", "q": "What was the score when Philadelphia Union beat Defence Force in the second leg of the Champions Cup first round?", "answerable": true, "expected": [["7-0"]], "source_id": 15546, "kind": "fact"}
+{"id": "r038", "q": "Which Barcelona presidential candidate named Harry Kane as the club's preferred target?", "answerable": true, "expected": [["Vilajoana"]], "source_id": 15894, "kind": "fact"}
+{"id": "r039", "q": "Who scored for Aston Villa in their 1-1 draw at Bournemouth in February 2026?", "answerable": true, "expected": [["Rogers"]], "source_id": 16687, "kind": "fact"}
+{"id": "r040", "q": "Which club did Donyell Malen join from Aston Villa?", "answerable": true, "expected": [["Roma"]], "source_id": 17440, "kind": "fact"}
+{"id": "r041", "q": "How many days did Wilfried Nancy last as Celtic manager?", "answerable": true, "expected": [["33"]], "source_id": 17475, "kind": "fact"}
+{"id": "r042", "q": "How many days had Neymar been absent from the Brazil team before his return against Scotland?", "answerable": true, "expected": [["981"]], "source_id": 18683, "kind": "fact"}
+{"id": "r043", "q": "What was the score when the USMNT thrashed Uruguay in November 2025?", "answerable": true, "expected": [["5-1"]], "source_id": 19936, "kind": "fact"}
+{"id": "r044", "q": "What was the score when the Netherlands beat Lithuania to reach the 2026 World Cup?", "answerable": true, "expected": [["4-0"]], "source_id": 19961, "kind": "fact"}
+{"id": "r045", "q": "Who did Inter Miami beat 4-0 to advance in the 2025 Eastern Conference playoffs?", "answerable": true, "expected": [["Nashville"]], "source_id": 20284, "kind": "fact"}
+{"id": "r046", "q": "What price tag did Al-Hilal first put on Joao Cancelo for Barcelona?", "answerable": true, "expected": [["15"]], "source_id": 22025, "kind": "fact"}
+{"id": "r047", "q": "Who scored a penalty to earn Al-Hilal a 2-2 draw with Al-Qadsiah?", "answerable": true, "expected": [["Neves"]], "source_id": 22242, "kind": "fact"}
+{"id": "r048", "q": "What injury ruled Robert Lewandowski out of the Joan Gamper Trophy against Como?", "answerable": true, "expected": [["hamstring"]], "source_id": 23713, "kind": "fact"}
+{"id": "r049", "q": "How much did Sporting pay Almeria for Luis Suarez?", "answerable": true, "expected": [["25"]], "source_id": 24266, "kind": "fact"}
+{"id": "r050", "q": "How many caps did Mary Earps win for England?", "answerable": true, "expected": [["53"]], "source_id": 25120, "kind": "fact"}
+{"id": "r051", "q": "What was the score when PSG beat Inter in the 2025 Champions League final?", "answerable": true, "expected": [["5-0"]], "source_id": 25771, "kind": "fact"}
+{"id": "r052", "q": "Which Chelsea player was taken to hospital with a head injury against Nottingham Forest?", "answerable": true, "expected": [["Derry"]], "source_id": 26807, "kind": "fact"}
+{"id": "r053", "q": "Which MLS club held preliminary talks to sign Neymar in April 2026?", "answerable": true, "expected": [["Cincinnati"]], "source_id": 29482, "kind": "fact"}
+{"id": "r054", "q": "How much were Real Madrid reportedly planning to spend on Michael Olise?", "answerable": true, "expected": [["160"]], "source_id": 29490, "kind": "fact"}
+{"id": "r055", "q": "What happened during Spain's goalless draw with Egypt that led to an investigation in Barcelona?", "answerable": true, "expected": [["Islamophob", "xenophob", "racis"]], "source_id": 30663, "kind": "fact"}
+{"id": "r056", "q": "Which tennis star celebrated in the crowd when Bosnia and Herzegovina beat Italy?", "answerable": true, "expected": [["Djokovic"]], "source_id": 31022, "kind": "fact"}
+{"id": "r057", "q": "Who was England's opponent in the 1-1 friendly draw in March 2026 when Tino Livramento impressed?", "answerable": true, "expected": [["Uruguay"]], "source_id": 31284, "kind": "fact"}
+{"id": "r058", "q": "In which year did Tottenham first approach Mauricio Pochettino about returning?", "answerable": true, "expected": [["2021"]], "source_id": 31880, "kind": "fact"}
+{"id": "r059", "q": "Which former Arsenal player does Max Dowman ask for advice?", "answerable": true, "expected": [["Wilshere"]], "source_id": 32058, "kind": "fact"}
+{"id": "r060", "q": "Who scored his first Champions League goal with a long-range strike for Arsenal against Bayer Leverkusen?", "answerable": true, "expected": [["Eze"]], "source_id": 32625, "kind": "fact"}
+{"id": "r061", "q": "What fee did Barcelona receive when Dro Fernandez joined PSG?", "answerable": true, "expected": [["8"]], "source_id": 33143, "kind": "fact"}
+{"id": "r062", "q": "Which club does teenage midfielder Nathan De Cat play for?", "answerable": true, "expected": [["Anderlecht"]], "source_id": 33156, "kind": "fact"}
+{"id": "r063", "q": "Which team did Real Betis lose to in the first leg of the Europa League round of 16 in March 2026?", "answerable": true, "expected": [["Panathinaikos"]], "source_id": 33195, "kind": "fact"}
+{"id": "r064", "q": "Why was Nick Woltemade a doubt for Newcastle's game against Manchester United in March 2026?", "answerable": true, "expected": [["sick", "ill", "bug", "virus"]], "source_id": 33932, "kind": "fact"}
+{"id": "r065", "q": "Which Benfica player was accused of racially abusing Vinicius Junior?", "answerable": true, "expected": [["Prestianni"]], "source_id": 34557, "kind": "fact"}
+{"id": "r066", "q": "What was the score when Manchester City beat Salford City in the FA Cup the season before their February 2026 tie?", "answerable": true, "expected": [["8-0"]], "source_id": 34768, "kind": "fact"}
+{"id": "r067", "q": "Which club did Alex Oxlade-Chamberlain sign for in February 2026?", "answerable": true, "expected": [["Celtic"]], "source_id": 34997, "kind": "fact"}
+{"id": "r068", "q": "Which goalkeeper scored a last-minute header for Benfica against Real Madrid?", "answerable": true, "expected": [["Trubin"]], "source_id": 35347, "kind": "fact"}
+{"id": "r069", "q": "Which club did Alisha Lehmann leave to join Leicester City?", "answerable": true, "expected": [["Como"]], "source_id": 35760, "kind": "fact"}
+{"id": "r070", "q": "Which player beat Cavan Sullivan and Mathis Albert to a 2025 U.S. Soccer award?", "answerable": true, "expected": [["Cremaschi"]], "source_id": 36072, "kind": "fact"}
+{"id": "r071", "q": "Which Atletico Madrid midfielder did Aston Villa want to sign in January 2026?", "answerable": true, "expected": [["Gallagher"]], "source_id": 36366, "kind": "fact"}
+{"id": "r072", "q": "Which boxer was injured in a car crash in Nigeria that killed two people?", "answerable": true, "expected": [["Joshua"]], "source_id": 36726, "kind": "fact"}
+{"id": "r073", "q": "What was the actual score when Mourinho claimed Benfica had beaten Braga 3-2?", "answerable": true, "expected": [["2-2"]], "source_id": 36801, "kind": "fact"}
+{"id": "r074", "q": "What loan fee did Bayern Munich pay Chelsea for Nicolas Jackson?", "answerable": true, "expected": [["14\\.2", "16\\.5"]], "source_id": 37477, "kind": "fact"}
+{"id": "r075", "q": "What did Luis Suarez do to earn a suspension in Inter Miami's playoff series with Nashville?", "answerable": true, "expected": [["kick"]], "source_id": 39535, "kind": "fact"}
+{"id": "r076", "q": "Who scored Liverpool's winning goal against Real Madrid at Anfield in November 2025?", "answerable": true, "expected": [["Mac Allister"]], "source_id": 39759, "kind": "fact"}
+{"id": "r077", "q": "Which AC Milan player was reportedly confronted by Max Allegri after the draw with Juventus?", "answerable": true, "expected": [["Le[aã]o"]], "source_id": 41595, "kind": "fact"}
+{"id": "r078", "q": "What price did PSG put on Warren Zaire-Emery?", "answerable": true, "expected": [["100"]], "source_id": 42545, "kind": "fact"}
+{"id": "r079", "q": "Who scored the first goal for Manchester City in the September 2025 Manchester derby?", "answerable": true, "expected": [["Foden"]], "source_id": 43472, "kind": "fact"}
+{"id": "r080", "q": "What body part did Julian Brandt have surgery on in September 2025?", "answerable": true, "expected": [["wrist", "scaphoid"]], "source_id": 43955, "kind": "fact"}
+{"id": "r081", "q": "How much did Villarreal agree to pay Chelsea for Renato Veiga?", "answerable": true, "expected": [["30", "26"]], "source_id": 45486, "kind": "fact"}
+{"id": "r082", "q": "Who scored the winner for Tottenham against Arsenal in Hong Kong?", "answerable": true, "expected": [["Sarr"]], "source_id": 47172, "kind": "fact"}
+{"id": "r083", "q": "How do I bake sourdough bread?", "answerable": false, "expected": null, "source_id": null, "kind": "off-topic"}
+{"id": "r084", "q": "What is the boiling point of water at sea level?", "answerable": false, "expected": null, "source_id": null, "kind": "off-topic"}
+{"id": "r085", "q": "Who wrote Pride and Prejudice?", "answerable": false, "expected": null, "source_id": null, "kind": "off-topic"}
+{"id": "r086", "q": "How many planets are in the solar system?", "answerable": false, "expected": null, "source_id": null, "kind": "off-topic"}
+{"id": "r087", "q": "What is the square root of 144?", "answerable": false, "expected": null, "source_id": null, "kind": "off-topic"}
+{"id": "r088", "q": "Who won the 2024 Formula 1 world championship?", "answerable": false, "expected": null, "source_id": null, "kind": "off-topic"}
+{"id": "r089", "q": "What is the capital of Australia?", "answerable": false, "expected": null, "source_id": null, "kind": "off-topic"}
+{"id": "r090", "q": "How do I reverse a list in Python?", "answerable": false, "expected": null, "source_id": null, "kind": "off-topic"}
+{"id": "r091", "q": "Who painted the Mona Lisa?", "answerable": false, "expected": null, "source_id": null, "kind": "off-topic"}
+{"id": "r092", "q": "Who won the 2030 World Cup final?", "answerable": false, "expected": null, "source_id": null, "kind": "not covered"}
+{"id": "r093", "q": "What is Lionel Messi's shoe size?", "answerable": false, "expected": null, "source_id": null, "kind": "not covered"}
+{"id": "r094", "q": "What is Pep Guardiola's favourite breakfast cereal?", "answerable": false, "expected": null, "source_id": null, "kind": "not covered"}
+{"id": "r095", "q": "How many blades of grass are on the Wembley pitch?", "answerable": false, "expected": null, "source_id": null, "kind": "not covered"}
+{"id": "r096", "q": "What score will the 2028 European Championship final finish?", "answerable": false, "expected": null, "source_id": null, "kind": "not covered"}
+{"id": "r097", "q": "What is Erling Haaland's phone number?", "answerable": false, "expected": null, "source_id": null, "kind": "not covered"}
+{"id": "r098", "q": "Which football club did Albert Einstein support?", "answerable": false, "expected": null, "source_id": null, "kind": "not covered"}
+{"id": "r099", "q": "What is the name of Harry Kane's primary school maths teacher?", "answerable": false, "expected": null, "source_id": null, "kind": "not covered"}
+{"id": "r100", "q": "Who scored the winning goal in the first football match played on the Moon?", "answerable": false, "expected": null, "source_id": null, "kind": "not covered"}
