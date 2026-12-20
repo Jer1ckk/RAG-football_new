@@ -322,11 +322,11 @@ def create_app(engine_factory: Callable[[], SearchEngine] = load_engine, refresh
                          for p in info.postings],
         }
 
-    # ---- blind hand-check of the relevance labels (evaluation/handcheck.csv) ----
+    # ---- blind hand-check of the relevance labels (evaluation/data/handcheck.csv) ----
     def handcheck_path() -> Path:
-        path = engine().results_dir.parent / "handcheck.csv"
+        path = engine().results_dir.parent / "data" / "handcheck.csv"
         if not path.exists():
-            raise HTTPException(404, "evaluation/handcheck.csv not found; create it with evaluation/make_handcheck.py")
+            raise HTTPException(404, "evaluation/data/handcheck.csv not found; create it with evaluation/make_handcheck.py")
         return path
 
     @app.get("/api/handcheck")
@@ -362,7 +362,7 @@ def create_app(engine_factory: Callable[[], SearchEngine] = load_engine, refresh
             sys.path.insert(0, str(PROJECT_ROOT))
         from evaluation.agreement import compute
 
-        return compute(path.parent)
+        return compute(path.parent.parent)  # the evaluation folder
 
     @app.get("/api/index/stats")
     def stats():
@@ -387,7 +387,7 @@ def create_app(engine_factory: Callable[[], SearchEngine] = load_engine, refresh
         e = engine()
         tables = {}
         for name in ("results", "by_type"):
-            path = e.results_dir / f"{name}.csv"
+            path = e.results_dir / "search" / f"{name}.csv"
             if path.exists():
                 with open(path, encoding="utf-8") as f:
                     tables[name] = [

@@ -5,7 +5,7 @@
 1. Swap: each judge's grades replace Claude's for the hand-check sample (about 10% of the labels).
 2. Simulate: every label in the collection is redrawn from how that judge graded the articles Claude
    gave the same grade, many times, to see how often each method comes first.
-Writes results/rescore.csv and never touches results.csv.
+Writes results/search/rescore.csv and never touches results.csv.
 """
 
 import argparse
@@ -15,7 +15,7 @@ import random
 from collections import Counter, defaultdict
 
 from agreement import GRADE_COLUMN, claude_grades
-from common import EVAL_DIR, METHODS, load_retrievers, read_jsonl
+from common import DATA_DIR, METHODS, RESULTS_DIR, load_retrievers, read_jsonl
 from metrics import average_precision, mean, ndcg_at_k, precision_at_k
 
 K = 10
@@ -33,18 +33,18 @@ def main() -> None:
     trials = parser.parse_args().trials
 
     qrels = defaultdict(dict)
-    for r in read_jsonl(EVAL_DIR / "qrels.jsonl"):
+    for r in read_jsonl(DATA_DIR / "qrels.jsonl"):
         qrels[r["query_id"]][r["article_id"]] = r["grade"]
-    queries = read_jsonl(EVAL_DIR / "queries.jsonl")
+    queries = read_jsonl(DATA_DIR / "queries.jsonl")
     retrievers = load_retrievers()
     rankings = {m: {q["id"]: [h.article_id for h in retrievers[m].search(q["query"], K)] for q in queries}
                 for m in METHODS}
 
-    with open(EVAL_DIR / "handcheck.csv", encoding="utf-8", newline="") as f:
+    with open(DATA_DIR / "handcheck.csv", encoding="utf-8", newline="") as f:
         human = {(r["query_id"], int(r["article_id"])): int(r[GRADE_COLUMN]) for r in csv.DictReader(f)}
-    second = {(r["query_id"], r["article_id"]): r["grade"] for r in read_jsonl(EVAL_DIR / "results" / "second_judge.jsonl")}
+    second = {(r["query_id"], r["article_id"]): r["grade"] for r in read_jsonl(RESULTS_DIR / "grading" / "second_judge.jsonl")}
     claude = claude_grades()
-    moved = {int(a): b for a, b in json.loads((EVAL_DIR / "removed_duplicates.json").read_text()).items()}
+    moved = {int(a): b for a, b in json.loads((DATA_DIR / "removed_duplicates.json").read_text()).items()}
 
     rows = []
 
@@ -85,7 +85,7 @@ def main() -> None:
                 total[m].update(s[m])
         add("simulated", judge, {m: {k: total[m][k] / trials for k in METRICS} for m in METHODS}, wins)
 
-    with open(EVAL_DIR / "results" / "rescore.csv", "w", newline="", encoding="utf-8") as f:
+    with open(RESULTS_DIR / "search" / "rescore.csv", "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=list(rows[0]))
         writer.writeheader()
         writer.writerows(rows)

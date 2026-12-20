@@ -1,4 +1,4 @@
-// Blind hand-check: grade each (query, article) pair; grades are saved to evaluation/handcheck.csv.
+// Blind hand-check: grade each (query, article) pair; grades are saved to evaluation/data/handcheck.csv.
 
 const $ = (id) => document.getElementById(id);
 let rows = [];

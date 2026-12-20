@@ -5,6 +5,8 @@ import sys
 from pathlib import Path
 
 EVAL_DIR = Path(__file__).resolve().parent
+DATA_DIR = EVAL_DIR / "data"  # queries, grades and test questions
+RESULTS_DIR = EVAL_DIR / "results"  # one folder per experiment: search, grading, reranker, models
 PROJECT_ROOT = EVAL_DIR.parent
 sys.path.insert(0, str(PROJECT_ROOT / "backend"))
 
@@ -20,7 +22,7 @@ def write_jsonl(path: Path, rows: list[dict]) -> None:
 
 
 def snapshot_max_id() -> int:
-    return json.loads((EVAL_DIR / "snapshot.json").read_text(encoding="utf-8"))["max_article_id"]
+    return json.loads((DATA_DIR / "snapshot.json").read_text(encoding="utf-8"))["max_article_id"]
 
 
 class SnapshotFilter:

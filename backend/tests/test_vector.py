@@ -41,7 +41,8 @@ def items(articles):
 
 class VectorTest(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory()
+        # Windows can hold the closed database file for a moment; a leftover temp folder is not a test failure.
+        self.temp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.directory = Path(self.temp.name)
         self.addCleanup(self.temp.cleanup)  # cleanups run last to first, so the databases close before this
         self.retriever = self.open()

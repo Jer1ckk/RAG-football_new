@@ -2,8 +2,8 @@
 
     python evaluation/run_eval.py [--k 10]
 
-Writes results/results.csv (one row per method), results/by_type.csv (nDCG@10 per query type),
-results/per_query.csv, and results/results.md (tables for the report).
+Writes to results/search/: results.csv (one row per method), by_type.csv (nDCG@10 per query type),
+per_query.csv, and results.md (tables for the report).
 
 Variants: stemming off (TF-IDF, BM25) and the recency boost (BM25, hybrid). Variant runs can
 return articles nobody judged; those count as not relevant, and the judged@k column shows how
@@ -15,10 +15,10 @@ import csv
 import time
 from datetime import datetime
 
-from common import EVAL_DIR, METHODS, PROJECT_ROOT, load_retrievers, read_jsonl, snapshot_max_id
+from common import DATA_DIR, METHODS, PROJECT_ROOT, RESULTS_DIR, load_retrievers, read_jsonl, snapshot_max_id
 from metrics import average_precision, mean, ndcg_at_k, precision_at_k, recall_at_k, reciprocal_rank
 
-RESULTS = EVAL_DIR / "results"
+RESULTS = RESULTS_DIR / "search"
 VARIANT_DIR = PROJECT_ROOT / "indexes" / "eval"
 # Recency is measured from the day the snapshot was frozen, so results are reproducible.
 SNAPSHOT_NOW = datetime(2026, 11, 27)
@@ -108,9 +108,9 @@ def main() -> None:
     args = parser.parse_args()
     k = args.k
 
-    queries = read_jsonl(EVAL_DIR / "queries.jsonl")
+    queries = read_jsonl(DATA_DIR / "queries.jsonl")
     qrels: dict[str, dict[int, int]] = {}
-    for r in read_jsonl(EVAL_DIR / "qrels.jsonl"):
+    for r in read_jsonl(DATA_DIR / "qrels.jsonl"):
         qrels.setdefault(r["query_id"], {})[r["article_id"]] = r["grade"]
 
     retrievers = load_retrievers()
@@ -127,7 +127,7 @@ def main() -> None:
         print(f"{name:<16} nDCG@{k} {summary[f'nDCG@{k}']:.3f}  MAP {summary['MAP']:.3f}  "
               f"P@{k} {summary[f'P@{k}']:.3f}  judged {summary[f'judged@{k}']:.2f}", flush=True)
 
-    RESULTS.mkdir(exist_ok=True)
+    RESULTS.mkdir(parents=True, exist_ok=True)
     write_csv(RESULTS / "results.csv", summaries)
     write_csv(RESULTS / "per_query.csv", per_query)
 

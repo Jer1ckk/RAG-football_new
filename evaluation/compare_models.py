@@ -18,18 +18,19 @@ import subprocess
 import time
 from pathlib import Path
 
-from common import EVAL_DIR, read_jsonl, write_jsonl
+from common import DATA_DIR, RESULTS_DIR, read_jsonl, write_jsonl
 
-QUESTIONS = EVAL_DIR / "rag_questions_100.jsonl"
-PROMPTS = EVAL_DIR / "results" / "model_prompts.jsonl"
-REVIEW = EVAL_DIR / "rag_questions_review.json"
+OUT_DIR = RESULTS_DIR / "models"
+QUESTIONS = DATA_DIR / "rag_questions_100.jsonl"
+PROMPTS = OUT_DIR / "model_prompts.jsonl"
+REVIEW = DATA_DIR / "rag_questions_review.json"
 FULL_CLOCK_MHZ = 1500
 REFUSAL = "do not answer this question"
 OPTIONS = {"temperature": 0, "seed": 1, "num_ctx": 8192, "num_predict": 600}
 
 
 def out_path(model: str) -> Path:
-    return EVAL_DIR / "results" / f"model_{re.sub(r'[^a-zA-Z0-9.]+', '-', model)}.jsonl"
+    return OUT_DIR / f"model_{re.sub(r'[^a-zA-Z0-9.]+', '-', model)}.jsonl"
 
 
 def contains(text: str, groups: list[list[str]]) -> bool:
@@ -115,7 +116,7 @@ def report() -> None:
     review = json.loads(REVIEW.read_text(encoding="utf-8"))
     prompts = {p["id"]: {**p, **review.get(p["id"], {})} for p in read_jsonl(PROMPTS)}
     summary = {}
-    for path in sorted((EVAL_DIR / "results").glob("model_*.jsonl")):
+    for path in sorted(OUT_DIR.glob("model_*.jsonl")):
         if path == PROMPTS:
             continue
         rows = [{**prompts[r["id"]], **r} for r in read_jsonl(path)]
@@ -147,7 +148,7 @@ def report() -> None:
             "cut off": sum(r["cut_off"] for r in rows), "used thinking": sum(r["thinking"] > 0 for r in rows),
             "vram GB": rows[0]["vram_gb"], "size GB": rows[0]["size_gb"],
         }
-    (EVAL_DIR / "results" / "model_comparison.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    (OUT_DIR / "model_comparison.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     print(json.dumps(summary, indent=2))
 
 

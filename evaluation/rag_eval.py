@@ -2,7 +2,7 @@
 
 Usage (API running on --url):
     python evaluation/rag_eval.py --label baseline
-Writes evaluation/results/rag_<label>.jsonl and prints a summary. Faithfulness
+Writes evaluation/results/models/rag_<label>.jsonl and prints a summary. Faithfulness
 (is every sentence supported by its cited passage?) is graded by hand afterwards
 in the 'faithful' field: fill in true/false.
 """
@@ -30,7 +30,7 @@ def main() -> None:
     parser.add_argument("--url", default="http://localhost:8000")
     args = parser.parse_args()
 
-    questions = [json.loads(line) for line in (EVAL_DIR / "rag_questions.jsonl").open()]
+    questions = [json.loads(line) for line in (EVAL_DIR / "data" / "rag_questions.jsonl").open()]
     rows = []
     for item in questions:
         data = ask(args.url, item["q"])
@@ -48,7 +48,7 @@ def main() -> None:
         })
         print(f"{item['id']} {'refused ' if refused else 'answered'} {rows[-1]['seconds']:>5}s  {item['q']}")
 
-    out = EVAL_DIR / "results" / f"rag_{args.label}.jsonl"
+    out = EVAL_DIR / "results" / "models" / f"rag_{args.label}.jsonl"
     out.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
     answerable = [r for r in rows if r["answerable"]]
     print(f"\n{args.label}: answered {sum(not r['refused'] for r in answerable)}/{len(answerable)} answerable, "

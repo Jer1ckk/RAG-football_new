@@ -2,13 +2,13 @@
 
     python evaluation/pool.py [--depth 10]
 
-Writes evaluation/pool.jsonl: one row per (query, article) with the text a judge needs.
+Writes evaluation/data/pool.jsonl: one row per (query, article) with the text a judge needs.
 Existing grades in qrels.jsonl are kept, so only new pairs need judging.
 """
 
 import argparse
 
-from common import EVAL_DIR, METHODS, load_retrievers, read_jsonl, write_jsonl
+from common import DATA_DIR, METHODS, load_retrievers, read_jsonl, write_jsonl
 
 
 def main() -> None:
@@ -18,9 +18,9 @@ def main() -> None:
 
     from sportsfinder.indexing import corpus
 
-    queries = read_jsonl(EVAL_DIR / "queries.jsonl")
+    queries = read_jsonl(DATA_DIR / "queries.jsonl")
     retrievers = load_retrievers()
-    qrels_path = EVAL_DIR / "qrels.jsonl"
+    qrels_path = DATA_DIR / "qrels.jsonl"
     judged = {(r["query_id"], r["article_id"]) for r in read_jsonl(qrels_path)} if qrels_path.exists() else set()
 
     pool: dict[tuple[str, int], set[str]] = {}
@@ -50,7 +50,7 @@ def main() -> None:
             "found_by": sorted(methods),
             "judged": (query_id, article_id) in judged,
         })
-    write_jsonl(EVAL_DIR / "pool.jsonl", rows)
+    write_jsonl(DATA_DIR / "pool.jsonl", rows)
     new = sum(not r["judged"] for r in rows)
     print(f"{len(rows)} pairs pooled from {len(queries)} queries ({len(rows) / len(queries):.1f} per query); "
           f"{new} need judging")

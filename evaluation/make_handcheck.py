@@ -10,7 +10,7 @@ import argparse
 import csv
 import random
 
-from common import EVAL_DIR, read_jsonl
+from common import DATA_DIR, read_jsonl
 
 
 def main() -> None:
@@ -19,12 +19,12 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=2026)
     args = parser.parse_args()
 
-    pool = {(r["query_id"], r["article_id"]): r for r in read_jsonl(EVAL_DIR / "pool.jsonl")}
-    qrels = read_jsonl(EVAL_DIR / "qrels.jsonl")
+    pool = {(r["query_id"], r["article_id"]): r for r in read_jsonl(DATA_DIR / "pool.jsonl")}
+    qrels = read_jsonl(DATA_DIR / "qrels.jsonl")
     sample = random.Random(args.seed).sample(qrels, args.n)
     sample.sort(key=lambda r: (r["query_id"], r["article_id"]))
 
-    with open(EVAL_DIR / "handcheck.csv", "w", newline="", encoding="utf-8") as f:
+    with open(DATA_DIR / "handcheck.csv", "w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
         writer.writerow(["query_id", "article_id", "query", "information_need", "title", "opening_text",
                          "your_grade (0/1/2)"])
@@ -32,7 +32,7 @@ def main() -> None:
             p = pool[(r["query_id"], r["article_id"])]
             writer.writerow([r["query_id"], r["article_id"], p["query"], p["need"], p["title"],
                              " ".join(p["text"].split()[:80]), ""])
-    print(f"Wrote {len(sample)} pairs to handcheck.csv")
+    print(f"Wrote {len(sample)} pairs to data/handcheck.csv")
 
 
 if __name__ == "__main__":

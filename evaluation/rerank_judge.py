@@ -13,11 +13,12 @@ from collections import defaultdict
 
 import httpx
 
-from common import EVAL_DIR, read_jsonl
+from common import DATA_DIR, EVAL_DIR, RESULTS_DIR, read_jsonl
 from metrics import mean, ndcg_at_k, precision_at_k
 from second_judge import ask
 
-OUT = EVAL_DIR / "results" / "rerank_judgments.jsonl"
+RANKINGS = RESULTS_DIR / "reranker" / "rerank_rankings.json"
+OUT = RESULTS_DIR / "reranker" / "rerank_judgments.jsonl"
 RUNS = ("hybrid", "minilm@20", "minilm@50")
 MODEL = "qwen3:8b"
 
@@ -25,8 +26,8 @@ MODEL = "qwen3:8b"
 def main() -> None:
     from sportsfinder.indexing import corpus
 
-    rankings = {n: r for n, r in json.loads((EVAL_DIR / "results" / "rerank_rankings.json").read_text()).items() if n in RUNS}
-    queries = {q["id"]: q for q in read_jsonl(EVAL_DIR / "queries.jsonl")}
+    rankings = {n: r for n, r in json.loads(RANKINGS.read_text()).items() if n in RUNS}
+    queries = {q["id"]: q for q in read_jsonl(DATA_DIR / "queries.jsonl")}
     pairs = sorted({(q, a) for r in rankings.values() for q, ids in r.items() for a in ids})
     random.Random(2026).shuffle(pairs)
     connection = corpus.connect()

@@ -18,7 +18,8 @@ class HandcheckTest(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.eval_dir = Path(temp.name)
         (self.eval_dir / "results").mkdir()
-        self.csv = self.eval_dir / "handcheck.csv"
+        (self.eval_dir / "data").mkdir()
+        self.csv = self.eval_dir / "data" / "handcheck.csv"
         with self.csv.open("w", newline="", encoding="utf-8") as f:
             writer = csv.DictWriter(f, fieldnames=FIELDS)
             writer.writeheader()
@@ -26,7 +27,7 @@ class HandcheckTest(unittest.TestCase):
                 writer.writerow({"query_id": "q01", "article_id": article, "query": "salah injury",
                                  "information_need": "Salah injury news", "title": f"T{i}",
                                  "opening_text": "text", GRADE_COLUMN: ""})
-        (self.eval_dir / "qrels.jsonl").write_text("".join(
+        (self.eval_dir / "data" / "qrels.jsonl").write_text("".join(
             json.dumps({"query_id": "q01", "article_id": a, "grade": g}) + "\n" for a, g in ((10, 2), (11, 0), (12, 1))))
 
         def engine():
@@ -54,7 +55,7 @@ class HandcheckTest(unittest.TestCase):
         self.assertEqual(result["graded"], 3)
         self.assertAlmostEqual(result["exact"], 2 / 3)
         self.assertEqual([d["article_id"] for d in result["disagreements"]], [11])
-        self.assertTrue((self.eval_dir / "results" / "agreement.txt").exists())
+        self.assertTrue((self.eval_dir / "results" / "grading" / "agreement.txt").exists())
 
     def test_clear_and_validation(self):
         self.client.put("/api/handcheck/0", json={"grade": 2})

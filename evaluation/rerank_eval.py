@@ -5,7 +5,7 @@
 A reranker can lift articles nobody graded. Two nDCG@10 figures bracket the truth:
   nDCG@10          ungraded articles count as not relevant (a lower bound)
   nDCG@10 judged   ungraded articles are removed from the ranking first
-Writes results/rerank.csv, results/rerank_rankings.json; never touches results.csv.
+Writes rerank.csv and rerank_rankings.json in results/reranker/; never touches results/search/results.csv.
 """
 
 import csv
@@ -14,7 +14,7 @@ import random
 import time
 from collections import defaultdict
 
-from common import EVAL_DIR, load_retrievers, read_jsonl
+from common import DATA_DIR, RESULTS_DIR, load_retrievers, read_jsonl
 from metrics import average_precision, mean, ndcg_at_k, precision_at_k
 
 K = 10
@@ -38,9 +38,9 @@ def main() -> None:
     from sportsfinder.retrieval.rerank import CrossEncoderScorer, RerankRetriever
 
     qrels = defaultdict(dict)
-    for r in read_jsonl(EVAL_DIR / "qrels.jsonl"):
+    for r in read_jsonl(DATA_DIR / "qrels.jsonl"):
         qrels[r["query_id"]][r["article_id"]] = r["grade"]
-    queries = read_jsonl(EVAL_DIR / "queries.jsonl")
+    queries = read_jsonl(DATA_DIR / "queries.jsonl")
     retrievers = load_retrievers(["hybrid", "vector"])
     hybrid, vector = retrievers["hybrid"], retrievers["vector"].inner
     hits, texts, stage1 = {}, {}, []
@@ -82,11 +82,11 @@ def main() -> None:
         row["gain low"], row["gain high"] = boot[125], boot[4875]
         rows.append({k: round(v, 4) if isinstance(v, float) else v for k, v in row.items()})
         print(rows[-1], flush=True)
-    with open(EVAL_DIR / "results" / "rerank.csv", "w", newline="", encoding="utf-8") as f:
+    with open(RESULTS_DIR / "reranker" / "rerank.csv", "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=list(rows[0]))
         writer.writeheader()
         writer.writerows(rows)
-    (EVAL_DIR / "results" / "rerank_rankings.json").write_text(
+    (RESULTS_DIR / "reranker" / "rerank_rankings.json").write_text(
         json.dumps({n: {q: r[:K] for q, r in ranking.items()} for n, (ranking, _) in runs.items()}), encoding="utf-8")
 
 

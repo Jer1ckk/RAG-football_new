@@ -3,7 +3,7 @@
     python evaluation/second_judge.py
 
 The model gets the rubric and the same text as the human grader, and never sees other grades.
-Writes results/second_judge.jsonl (an interrupted run resumes) and prints agreement between all judges.
+Writes results/grading/second_judge.jsonl (an interrupted run resumes) and prints agreement between all judges.
 """
 
 import csv
@@ -12,12 +12,12 @@ import os
 import time
 
 from agreement import GRADE_COLUMN, claude_grades, cohen_kappa, interpret
-from common import EVAL_DIR, PROJECT_ROOT, read_jsonl
+from common import DATA_DIR, EVAL_DIR, PROJECT_ROOT, RESULTS_DIR, read_jsonl
 
 import httpx
 from dotenv import load_dotenv
 
-OUT = EVAL_DIR / "results" / "second_judge.jsonl"
+OUT = RESULTS_DIR / "grading" / "second_judge.jsonl"
 SCHEMA = {"type": "object", "properties": {"grade": {"type": "integer", "enum": [0, 1, 2]}}, "required": ["grade"]}
 
 
@@ -50,7 +50,7 @@ def main() -> None:
     model = os.getenv("LLM_MODEL", "").strip() or "qwen3:8b"
     url = os.getenv("OLLAMA_URL", "").strip() or "http://localhost:11434"
     rubric = (EVAL_DIR / "RUBRIC.md").read_text(encoding="utf-8")
-    with open(EVAL_DIR / "handcheck.csv", encoding="utf-8", newline="") as f:
+    with open(DATA_DIR / "handcheck.csv", encoding="utf-8", newline="") as f:
         rows = list(csv.DictReader(f))
     done = {(r["query_id"], r["article_id"]): r["grade"] for r in (read_jsonl(OUT) if OUT.exists() else [])
             if r["model"] == model}

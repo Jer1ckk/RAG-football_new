@@ -85,7 +85,8 @@ class ApiTest(unittest.TestCase):
 
     def test_eval_results(self):
         self.assertEqual(self.client.get("/api/eval/results").status_code, 404)
-        (self.dir / "results.csv").write_text("method,nDCG@10\nbm25,0.68\n", encoding="utf-8")
+        (self.dir / "search").mkdir()
+        (self.dir / "search" / "results.csv").write_text("method,nDCG@10\nbm25,0.68\n", encoding="utf-8")
         self.assertEqual(self.client.get("/api/eval/results").json()["results"], [{"method": "bm25", "nDCG@10": 0.68}])
 
 
