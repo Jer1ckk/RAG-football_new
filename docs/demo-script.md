@@ -6,7 +6,7 @@ A live walkthrough for the presentation. Each step lists what to click, what to 
 
 1. Start the app from `backend/`: `uvicorn sportsfinder.api.app:app`. Wait for "Application startup complete" (about 10 s).
 2. Warm up the language model so the first answer is not slow: open http://localhost:8000, type `Is Salah injured?` and press **Ask** once.
-3. Open three tabs: Search, Index explorer, Evaluation.
+3. Open three tabs: http://localhost:8000 (Search), http://localhost:8000/explorer.html (Index explorer) and http://localhost:8000/evaluation.html (Evaluation). The last two are not linked from the search page, so type their addresses.
 4. Backup: if Ollama is not running, Ask still shows results and explains the model is unavailable. Say so and move on.
 
 ## 1. The problem and the data (1 min, slides)
@@ -33,7 +33,7 @@ A live walkthrough for the presentation. Each step lists what to click, what to 
 4. Search `coach lost his job` with **BM25**, then **Vector**.
    - BM25 returns any article heavy in "coach" and "job" (Italy job, coaching job), mostly off target.
    - Vector finds coaches who quit or left, phrased differently from the query. But its #1 result is about a coach who lost his *hands*: embeddings can be fooled by surface similarity. A good, honest example of the trade-off, and why hybrid helps.
-5. Tick **Prefer recent articles** and point out the dates moving to recent weeks.
+5. Say: "Search ranks by relevance only. Recency comes in when you ask a question: football news goes out of date fast, so Ask blends the most relevant articles with the newest ones."
 
 ## 4. Evaluation (1.5 min, Evaluation tab)
 
@@ -45,16 +45,16 @@ A live walkthrough for the presentation. Each step lists what to click, what to 
 
 ## 5. Ask a question (1.5 min, Search tab)
 
-1. Type `Why was the Manchester United manager sacked?` and press **Ask** (10–20 s; explain RAG while it loads).
+1. Type `Why was the Manchester United manager sacked?` and press **Ask**. A spinner shows while it loads (10–20 s); explain RAG meanwhile.
    - Say: "It retrieves with hybrid search, gives the model the 8 best passages with their dates, and the model may only use those."
-2. Click a citation number: it jumps to the cited article in the results.
-3. Ask `What is the capital of France?`. It refuses: "The articles found do not answer this question." The model is not allowed to use its own knowledge.
+2. Point out the "As of …" dates in the answer, then click a citation number: it jumps to the cited article in the list below.
+3. Ask `What is the capital of France?`. It refuses: "The articles found do not answer this question." No articles are listed, because none of them are relevant. The model is not allowed to use its own knowledge.
 4. Mention the RAG test: 8 of 10 answerable questions answered, 2 of 2 unanswerable ones refused (`evaluation/results/models/rag_improved.jsonl`).
 
 ## 6. Staying fresh (1 min)
 
 - Every hour the app crawls both sites and adds new articles to the indexes without a restart (show the footer: "New articles last fetched … ago").
-- Search something old, such as `Ballon d'Or 2025`. The status line says the results were older than 6 hours, so the sites were checked just now. New matches appear under "Just published".
+- Search something old, such as `Ballon d'Or 2025`. The status line says the results were older than 6 hours, so the sites were checked just now. If it finds new articles, an index update starts in the background, and they show up in search results once it finishes.
 - The evaluation stays fair: it always uses the frozen snapshot of 51,421 ids.
 
 ## Questions you may get

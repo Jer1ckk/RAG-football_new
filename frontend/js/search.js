@@ -2,7 +2,6 @@
 
 const form = document.getElementById("search-form");
 const input = document.getElementById("q");
-const recency = document.getElementById("recency");
 const statusEl = document.getElementById("status");
 const list = document.getElementById("results");
 const empty = document.getElementById("empty");
@@ -10,32 +9,6 @@ const template = document.getElementById("result-template");
 const answerBox = document.getElementById("answer");
 const answerText = document.getElementById("answer-text");
 const answerNote = document.getElementById("answer-note");
-const answerStale = document.getElementById("answer-stale");
-const freshBox = document.getElementById("fresh");
-const freshList = document.getElementById("fresh-list");
-const freshNote = document.getElementById("fresh-note");
-const FRESH_NOTE = freshNote.textContent;
-
-function renderFresh(data) {
-  const fresh = data.fresh ?? [];
-  freshList.replaceChildren(...fresh.map((f) => {
-    const li = document.createElement("li");
-    const link = document.createElement("a");
-    link.href = f.url;
-    link.target = "_blank";
-    link.rel = "noopener";
-    link.textContent = f.title;
-    const meta = document.createElement("span");
-    meta.textContent = `${f.source}, ${f.published_at ? timeAgo(f.published_at + "Z") : "just now"}`;
-    li.append(link, meta);
-    return li;
-  }));
-  freshNote.textContent = data.answer
-    ? "New articles that match your question. They are not used in this answer yet. Ask again in a few minutes to include them in the search."
-    : FRESH_NOTE;
-  freshBox.hidden = fresh.length === 0;
-}
-
 function freshnessNote(data) {
   const f = data.freshness;
   if (!f) return "";
@@ -95,23 +68,25 @@ function renderAnswer(text) {
 function showAnswer(data) {
   answerBox.hidden = false;
   answerText.classList.remove("pending");
-  if (data.answer) {
+  if (data.answer && !data.answered) {
+    // The model declined: the articles found do not answer the question, so none are shown.
+    answerBox.classList.remove("failed");
+    answerText.textContent = data.answer;
+    answerNote.textContent = "No articles are shown because none of them answer this question. Try other words, or use Search to see every match.";
+  } else if (data.answer) {
     answerBox.classList.remove("failed");
     renderAnswer(data.answer);
     const seconds = (data.took_ms / 1000).toFixed(1);
     answerNote.textContent = `Written by ${data.model} from the ${data.sources.length} articles below, in ${seconds} s. Check the cited articles before relying on it.`;
-    answerStale.textContent = data.stale_note ?? "";
-    answerStale.hidden = !data.stale_note;
   } else {
     answerBox.classList.add("failed");
-    answerStale.hidden = true;
     answerText.textContent = "No answer could be written.";
     answerNote.textContent = `The language model is unavailable: ${data.error}. The search results below are unaffected. To use a local model, install Ollama and run “ollama pull qwen3:8b”.`;
   }
 }
 
 function searchKey() {
-  return JSON.stringify([input.value.trim(), selectedMethod(), recency.checked]);
+  return JSON.stringify([input.value.trim(), selectedMethod()]);
 }
 
 function renderPager(page, pages) {
@@ -170,19 +145,18 @@ function render(data, cited = [], page = null) {
     if (r.published_at) time.dateTime = r.published_at;
     node.querySelector(".snippet").textContent = r.snippet;
     node.querySelector(".bar").style.width = `${Math.max(4, (r.score / top) * 100)}%`;
-    const label = SCORE_LABELS[data.method] + (data.recency ? ", after recency boost" : "");
+    const label = SCORE_LABELS[data.method];
     node.querySelector(".score-text").textContent = `${label}: ${r.score}`;
     list.append(node);
   }
   list.hidden = false;
   void list.offsetWidth; // restart the bar animation for each new ranking
   list.classList.add("fresh");
-  const boost = data.recency ? ", with recent articles boosted" : "";
   const total = results.length === MAX_RESULTS ? `the top ${MAX_RESULTS}` : results.length;
   const range = shown.length < results.length
     ? `Results ${first + 1}–${first + shown.length} of ${total}`
     : `${results.length} ${results.length === 1 ? "result" : "results"}`;
-  setStatus(`${range} for “${data.query}” using ${METHOD_NAMES[data.method]}${boost}, in ${Math.round(data.took_ms)} ms.`);
+  setStatus(`${range} for “${data.query}” using ${METHOD_NAMES[data.method]}, in ${Math.round(data.took_ms)} ms.`);
 }
 
 // Read /api/ask/stream: one JSON object per line. Shows the articles first, then the answer as it is written.
@@ -199,23 +173,37 @@ async function streamAnswer(body, signal) {
   }
   const data = {};
   let text = "";
+  let heldStatus = null; // the articles stay hidden until the answer cites one, so a refusal shows none
   const handle = (event) => {
     const { type, ...fields } = event;
     if (type === "token") {
       if (!text) answerText.classList.remove("pending");
       text += event.text;
       renderAnswer(text);
+      if (heldStatus !== null && /\[\d+\]/.test(text)) {
+        list.hidden = list.childElementCount === 0;
+        setStatus(heldStatus);
+        heldStatus = null;
+      }
       return;
     }
     Object.assign(data, fields);
     if (type === "results") {
       render({ ...data, took_ms: data.search_ms });
+      list.hidden = true;
+      heldStatus = statusEl.textContent;
+      setStatus("");
     } else if (type === "done") {
       showAnswer(data);
-      render({ ...data, took_ms: data.search_ms }, data.cited);
+      if (data.answer && !data.answered) {
+        list.replaceChildren();
+        list.hidden = true;
+        setStatus("");
+      } else {
+        render({ ...data, took_ms: data.search_ms }, data.cited);
+      }
       answerBox.setAttribute("aria-busy", "false");
     } else if (type === "fresh") {
-      renderFresh(data);
       if (!list.hidden) statusEl.textContent += freshnessNote(data);
     }
   };
@@ -236,7 +224,6 @@ async function search({ push = true, ask = false, page = 1 } = {}) {
   const q = input.value.trim();
   if (!q) return;
   const params = new URLSearchParams({ q, method: selectedMethod() });
-  if (recency.checked) params.set("recency", "true");
   if (ask) params.set("ask", "1");
   if (push) history.pushState(null, "", `?${params}`);
 
@@ -252,14 +239,12 @@ async function search({ push = true, ask = false, page = 1 } = {}) {
       answerBox.hidden = false;
       answerBox.classList.remove("failed");
       answerText.classList.add("pending");
-      answerText.textContent = "Reading up to 8 top articles. The answer will appear here as it is written.";
+      answerText.textContent = "Loading the answer…";
       answerNote.textContent = "";
-      answerStale.hidden = true;
       list.hidden = true;
       setStatus("");
-      freshBox.hidden = true;
       answerBox.setAttribute("aria-busy", "true"); // screen readers wait for the finished answer
-      await streamAnswer({ q, method: selectedMethod(), recency: recency.checked }, controller.signal);
+      await streamAnswer({ q, method: selectedMethod() }, controller.signal);
       return;
     } else {
       answerBox.hidden = true;
@@ -270,12 +255,10 @@ async function search({ push = true, ask = false, page = 1 } = {}) {
     }
     current = { key, data };
     showPage(page);
-    renderFresh(data);
   } catch (error) {
     if (error.name === "AbortError") return;
     list.hidden = true;
     answerBox.hidden = true;
-    freshBox.hidden = true;
     setStatus(`Search failed: ${error.message}. Check that the backend is running (uvicorn sportsfinder.api.app:app).`, true);
   }
 }
@@ -285,7 +268,6 @@ function loadFromUrl() {
   input.value = params.get("q") ?? "";
   const method = params.get("method");
   if (method && METHOD_NAMES[method]) document.getElementById(`m-${method}`).checked = true;
-  recency.checked = params.get("recency") === "true";
   const ask = params.get("ask") === "1";
   const page = parseInt(params.get("page"), 10) || 1;
   if (input.value && !ask && current?.key === searchKey()) {
@@ -298,7 +280,6 @@ function loadFromUrl() {
     pager.hidden = true;
     list.hidden = true;
     answerBox.hidden = true;
-    freshBox.hidden = true;
     empty.hidden = false;
     setStatus("");
   }
@@ -336,7 +317,6 @@ form.addEventListener("submit", (event) => {
 });
 form.ownerDocument.querySelectorAll('input[name="method"]').forEach((radio) =>
   radio.addEventListener("change", () => input.value.trim() && search()));
-recency.addEventListener("change", () => input.value.trim() && search());
 empty.addEventListener("click", (event) => {
   const button = event.target.closest("button[data-q]");
   if (!button) return;

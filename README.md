@@ -31,11 +31,11 @@ SportsFinder is a football news search engine with a question-answering feature,
 
 - Search with TF-IDF, BM25, vector (meaning-based) or hybrid ranking
 - Ask a question and get an answer with numbered citations (retrieval-augmented generation, or RAG)
-- Optional boost for recent articles
+- Answers favour recent news, and the API offers an optional recency boost for search
 - Automatic crawling and indexing while the app runs
 - Duplicate and near-duplicate article detection
-- An index explorer that shows how a word is stored in the search index
-- Answers that appear word by word as the model writes them
+- An index explorer that shows how a word is stored in the search index (at `/explorer.html`)
+- Answers that appear word by word as the model writes them, and no articles at all when the articles cannot answer the question
 - An evaluation suite: 40 search queries, 991 graded articles, a hand-check by a person, a reranker test, and a 100-question comparison of three language models
 
 **The collection** (19 December 2026): 51,388 articles published since 11 April 2025, of which 35,856 are from GOAL and 15,532 from SoccerNews. They are split into 142,049 passages. Another 1,830 duplicates were removed.
@@ -147,8 +147,8 @@ RAG-football_new/
 │   └── tests/                Unit tests
 ├── frontend/
 │   ├── index.html            Search and Ask
-│   ├── explorer.html         Index explorer
-│   ├── evaluation.html       Evaluation results
+│   ├── explorer.html         Index explorer (not linked from the menu)
+│   ├── evaluation.html       Evaluation results (not linked from the menu)
 │   ├── handcheck.html        Manual grading of relevance labels
 │   ├── css/  js/
 ├── evaluation/
@@ -186,18 +186,20 @@ The page shows 10 results at a time, from the 50 best matches.
 
 TF-IDF and BM25 share the same text processing: lowercase, remove accents and common words, then reduce words to their stem ("injuries" becomes "injuri").
 
-**Prefer recent articles** takes the top 50 results and lowers the score of older ones. The boost halves every 30 days, but a score never drops below 30% of its original value.
+The page ranks by relevance only. The API also offers a recency boost (`recency=true`), which takes the top 50 results and lowers the score of older ones. The boost halves every 30 days, but a score never drops below 30% of its original value.
 
 ### Ask
 
 ![An answer with citations](docs/screenshot-ask.png)
 
-Writes a 2 to 5 sentence answer from up to 8 passages. Citations such as `[1]` link to the matching result. The app removes citations that point to no source, and shows a warning if the newest cited article is more than 7 days old. The text appears as the model writes it, and its citations are checked at the end. The page lists exactly the articles the model read. The model is told to refuse when the passages do not contain the answer.
+Writes a 2 to 5 sentence answer from up to 8 passages. While it waits, the answer box shows a loading spinner. The text appears as the model writes it, and its citations are checked at the end. Citations such as `[1]` link to the matching result, and the app removes citations that point to no source. The model states dates for anything that can change ("As of 28 June 2026, ...").
+
+The articles the model read are listed under the answer once it cites the first of them. The model is told to refuse when the passages do not contain the answer. When it refuses, the page shows only "The articles found do not answer this question." and no articles, because none of them are relevant. Plain Search still lists every match.
 
 ### Fresh news
 
 - **Scheduled refresh:** every 60 minutes by default, the app crawls both sites and updates the indexes.
-- **On-demand check:** if the newest search result is over 6 hours old, the app reads the first listing page of each site. This takes at most 15 seconds and happens at most once every 10 minutes. Matching new articles appear under "Just published" if they are less than 48 hours old and contain all the main search words (two thirds of them for searches of three words or more). Ask does not read them until they are indexed.
+- **On-demand check:** if the newest search result is over 6 hours old, the app reads the first listing page of each site. This takes at most 15 seconds and happens at most once every 10 minutes. New articles that match are returned in the API's `fresh` field if they are less than 48 hours old and contain all the main search words (two thirds of them for searches of three words or more). The page does not list them, and Ask does not read them until they are indexed.
 
 ### Duplicate detection
 
@@ -205,13 +207,13 @@ Before saving an article, the crawler rejects it if the URL or cleaned text alre
 
 ### Index explorer
 
-Type one word to see its stored form, how many articles contain it (document frequency), its rarity score (idf), and the articles where it matters most.
+Open `/explorer.html` (it is not linked from the search page). Type one word to see its stored form, how many articles contain it (document frequency), its rarity score (idf), and the articles where it matters most.
 
 ![Index explorer](docs/screenshot-explorer.png)
 
 ### Evaluation pages
 
-The Evaluation page shows the saved scores of every method. The hand-check page (`/handcheck.html`) lets a person grade articles without seeing the AI's grades. The results are in [section 11](#11-evaluation-and-results).
+These pages are not linked from the search page; open them by address. The Evaluation page (`/evaluation.html`) shows the saved scores of every method. The hand-check page (`/handcheck.html`) lets a person grade articles without seeing the AI's grades. The results are in [section 11](#11-evaluation-and-results).
 
 ![Evaluation page](docs/screenshot-evaluation.png)
 
@@ -548,6 +550,7 @@ Only `q` is required. The response has the same `results`, `fresh` and `freshnes
 ```json
 {
   "answer": "As of 28 June 2026, the player has a hamstring strain [8].",
+  "answered": true,
   "cited": [8],
   "sources": [1, 2, 3, 4, 5, 6, 7, 8],
   "model": "ollama/qwen3:8b",
@@ -559,7 +562,7 @@ Only `q` is required. The response has the same `results`, `fresh` and `freshnes
 }
 ```
 
-The numbers in `cited` and `sources` are result ranks. If the language model is unavailable, the status is still 200, `answer` is `null`, and `error` gives the reason.
+The numbers in `cited` and `sources` are result ranks. `answered` is `false` when the answer cites no article, which is the case when the model refuses; the page then shows no articles. `stale_note` warns when the newest cited article is more than 7 days old; the page does not display it. If the language model is unavailable, the status is still 200, `answer` is `null`, and `error` gives the reason.
 
 ### `POST /api/ask/stream`
 
@@ -569,7 +572,7 @@ Takes the same body and returns one JSON object per line (`application/x-ndjson`
 |---|---|
 | `results` | The articles and search details, sent before the model starts writing |
 | `token` | The next piece of text, in `text`. Its citations are not checked yet |
-| `done` | The finished `answer` with checked citations, plus `cited`, `model`, `error`, `stale_note` and `took_ms` |
+| `done` | The finished `answer` with checked citations, plus `answered`, `cited`, `model`, `error`, `stale_note` and `took_ms` |
 | `fresh` | The `fresh` and `freshness` fields, sent last because checking the sites can take several seconds |
 
 **Common errors:** 400 for an unknown method or a word that cannot be looked up, 404 for missing evaluation files, 422 for invalid parameters.
@@ -625,7 +628,7 @@ sequenceDiagram
     A-->>B: Checked answer, then newly published articles
 ```
 
-Each of the two lists holds 15 articles. If "Prefer recent articles" is on, only the recency-boosted list is used.
+Each of the two lists holds 15 articles. If the request sets `recency: true`, only the recency-boosted list is used.
 
 ## 11. Evaluation and results
 
@@ -734,6 +737,7 @@ The MySQL integration test is skipped by default. It writes to the database, so 
 | Local model through Ollama | Free to run, and questions stay on your computer | Needs a good GPU, and is weaker than large online models |
 | `qwen3:8b` | Best at refusing questions it cannot answer | About 2 seconds slower per answer and 2 to 3 GB more GPU memory than the 4B models |
 | No reranker | No measurable gain in the test | A reranker trained on football news might do better |
+| No articles shown when Ask refuses | Articles that do not answer the question look relevant if they stay on screen | To see them, the user has to run a plain search |
 
 ## 14. Known limitations
 
@@ -763,6 +767,7 @@ The MySQL integration test is skipped by default. It writes to the database, so 
 | Ask is slow or times out | The limit is 120 seconds per model call. The first question also loads the model. Try `qwen3:4b-instruct`. |
 | Automatic updates seem to fail | Read `indexes/refresh.log`. |
 | Port 8000 is in use | Add `--port 8001` to the `uvicorn` command. |
+| The page looks unchanged after an update | Restart the app, then press Ctrl+Shift+R once. The app tells the browser to check for newer page files on every load, but a copy saved before that change is still used until a hard reload. |
 
 ## 16. Future improvements
 

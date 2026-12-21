@@ -14,11 +14,6 @@
     <div class="band-inner">
       <nav class="nav" aria-label="Pages">
         <a class="brand" href="./">SportsFinder</a>
-        <ul>
-          <li><a href="./" aria-current="page">Search</a></li>
-          <li><a href="explorer.html">Index explorer</a></li>
-          <li><a href="evaluation.html">Evaluation</a></li>
-        </ul>
       </nav>
       <p class="tagline">Search <span id="article-count">51,421</span> football news articles from GOAL and SoccerNews.</p>
 
@@ -43,10 +38,6 @@
           <input type="radio" name="method" id="m-vector" value="vector">
           <label for="m-vector" title="Meaning-based search with bge-small embeddings in ChromaDB">Vector</label>
         </fieldset>
-        <label class="toggle">
-          <input type="checkbox" id="recency" name="recency">
-          <span>Prefer recent articles</span>
-        </label>
       </div>
     </div>
   </header>
@@ -56,7 +47,6 @@
 
     <section id="answer" class="answer" hidden aria-live="polite">
       <h2>Answer</h2>
-      <p id="answer-stale" class="answer-stale" hidden></p>
       <p id="answer-text" class="answer-text"></p>
       <p id="answer-note" class="answer-note"></p>
     </section>
@@ -73,11 +63,6 @@
       </ul>
     </section>
 
-    <section id="fresh" class="just-in" hidden aria-labelledby="fresh-title">
-      <h2 id="fresh-title">Just published</h2>
-      <p id="fresh-note" class="just-in-note">New articles that match your search. They will appear in the full ranking within a few minutes.</p>
-      <ul id="fresh-list"></ul>
-    </section>
 
     <ol id="results" class="results" hidden></ol>
     <nav id="pager" class="pager" aria-label="Result pages" hidden></nav>
