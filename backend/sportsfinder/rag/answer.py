@@ -59,6 +59,11 @@ class Answer:
     error: str | None = None
     stale_note: str | None = None
 
+    @property
+    def answered(self) -> bool:
+        """False when the model declined (or wrote nothing it could cite): the articles did not answer it."""
+        return self.text is not None and bool(self.cited)
+
 
 def build_prompt(question: str, sources: list[Source], today: date | None = None) -> list[Message]:
     blocks = []

@@ -272,7 +272,8 @@ def create_app(engine_factory: Callable[[], SearchEngine] = load_engine, refresh
             return results, sources, fields, None, str(error)
 
     def answer_fields(answer, started: float) -> dict:
-        return {"answer": answer.text, "cited": answer.cited, "model": answer.model, "error": answer.error,
+        return {"answer": answer.text, "answered": answer.answered, "cited": answer.cited,
+                "model": answer.model, "error": answer.error,
                 "stale_note": answer.stale_note, "took_ms": round((time.perf_counter() - started) * 1000, 1)}
 
     @app.post("/api/ask")
@@ -399,8 +400,17 @@ def create_app(engine_factory: Callable[[], SearchEngine] = load_engine, refresh
         return tables
 
     if FRONTEND_DIR.is_dir():
-        app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")
+        app.mount("/", NoCacheStaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")
     return app
+
+
+class NoCacheStaticFiles(StaticFiles):
+    """The page's files, revalidated on every load so the browser never runs an old copy after an edit."""
+
+    def file_response(self, *args, **kwargs):
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
 
 
 def _default_app() -> FastAPI:

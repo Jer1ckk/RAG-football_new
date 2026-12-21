@@ -132,6 +132,22 @@ class AskTest(unittest.TestCase):
         self.assertEqual("".join(e["text"] for e in events[1:4]), "Salah was injured [1], see also [9].")
         self.assertEqual(events[4]["answer"], "Salah was injured [1], see also.")  # the bad citation is removed
         self.assertEqual(events[4]["cited"], [1])
+        self.assertTrue(events[4]["answered"])
+
+    def test_refusal_is_marked_not_answered(self):
+        from sportsfinder.rag.answer import NO_ANSWER
+
+        class Refuses(EchoLLM):
+            def complete(self, messages):
+                return NO_ANSWER
+
+            def stream(self, messages):
+                yield NO_ANSWER
+
+        body = self.client_for(Refuses).post("/api/ask", json={"q": "salah injury", "method": "bm25"}).json()
+        self.assertEqual((body["answer"], body["answered"], body["cited"]), (NO_ANSWER, False, []))
+        done = next(e for e in self.stream_events(Refuses) if e["type"] == "done")
+        self.assertFalse(done["answered"])
 
     def test_stream_reports_model_failures(self):
         from sportsfinder.rag.providers import LLMError
