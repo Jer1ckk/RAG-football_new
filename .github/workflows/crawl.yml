@@ -1,0 +1,49 @@
+# Fetch new articles into TiDB and embed their passages, for the hosted site (SEARCH_BACKEND=tidb).
+# Runs on GitHub's machines. Secrets: repository Settings -> Secrets and variables -> Actions.
+name: Crawl and sync
+
+on:
+  schedule:
+    - cron: "17 * * * *"   # hourly; GitHub may delay or skip runs when busy
+  workflow_dispatch:        # "Run workflow" button for a manual run
+
+concurrency:
+  group: crawl
+  cancel-in-progress: false
+
+jobs:
+  crawl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      DB_HOST: ${{ secrets.DB_HOST }}
+      DB_PORT: "4000"
+      DB_NAME: ${{ secrets.DB_NAME }}
+      DB_USER: ${{ secrets.DB_USER }}
+      DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+      DB_SSL: "on"
+      SPORTSFINDER_CONTACT_EMAIL: ${{ secrets.SPORTSFINDER_CONTACT_EMAIL }}
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Install (CPU-only PyTorch keeps it small)
+        run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements.txt
+      - name: Cache the embedding model
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: hf-bge-small-en-v1.5
+      - name: Crawl both sites into TiDB
+        run: python -m scrapy crawlall --live-soccernews --live-goal --max-pages 30 -L INFO
+      - name: Embed new passages into TiDB
+        if: always()   # a failed or partial crawl still leaves its saved articles to index
+        run: python -m sportsfinder.indexing tidb-sync

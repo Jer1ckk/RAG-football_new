@@ -7,7 +7,7 @@ from datetime import datetime
 
 import pymysql
 
-from sportsfinder.config import database_settings
+from sportsfinder.config import database_settings, ssl_options
 
 
 @dataclass(frozen=True)
@@ -24,7 +24,7 @@ def connect() -> pymysql.connections.Connection:
     s = database_settings()
     return pymysql.connect(
         host=s.host, port=s.port, user=s.user, password=s.password, database=s.name,
-        charset="utf8mb4", init_command="SET SESSION time_zone = '+00:00'",
+        charset="utf8mb4", init_command="SET SESSION time_zone = '+00:00'", **ssl_options(),
     )
 
 

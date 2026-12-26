@@ -11,7 +11,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Protocol
 
-import chromadb
 import numpy as np
 
 from sportsfinder.indexing.chunk import Chunk
@@ -59,6 +58,8 @@ class VectorRetriever:
         self.directory = directory
         self.embedder = embedder
         directory.mkdir(parents=True, exist_ok=True)
+        import chromadb  # imported here so the TiDB-hosted web app does not need it
+
         self.client = chromadb.PersistentClient(path=str(directory / "chroma"))
         self.collection = self.client.get_or_create_collection(
             COLLECTION, metadata={"hnsw:space": "cosine"}, embedding_function=None

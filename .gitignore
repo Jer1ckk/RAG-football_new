@@ -19,6 +19,9 @@ indexes/
 # Scrapy
 .scrapy/
 
+# Embedding model downloaded by fastembed
+.fastembed/
+
 # Data (keep folder structure only)
 data/*/*
 !data/*/.gitkeep

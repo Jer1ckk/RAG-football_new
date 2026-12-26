@@ -4,6 +4,7 @@
     python -m sportsfinder.indexing stats
     python -m sportsfinder.indexing build --method {tfidf,bm25,vector} [--max-id N] [--out DIR]
     python -m sportsfinder.indexing update    # add articles newer than the indexes
+    python -m sportsfinder.indexing tidb-sync # hosted search: add new passages to TiDB
 """
 
 import argparse
@@ -82,7 +83,12 @@ def main() -> None:
     i.add_argument("--limit", type=int, default=10)
     sub.add_parser("stats", help="Show vocabulary and posting statistics (TF-IDF index)")
     sub.add_parser("update", help="Index articles added to MySQL since the last build")
+    t = sub.add_parser("tidb-sync", help="Hosted search: embed new articles' passages into TiDB")
+    t.add_argument("--batch", type=int, default=256, help="Passages embedded per batch")
     args = parser.parse_args()
+    if args.command == "tidb-sync":
+        from sportsfinder.indexing.tidb_sync import main as sync_main
+        return sync_main(args.batch)
     if args.command == "update":
         from sportsfinder.indexing.update import main as update_main
         return update_main()

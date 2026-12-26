@@ -1,0 +1,50 @@
+# Render Blueprint: the public web app on Render's free plan (512 MB), with search served by TiDB.
+# Create it in Render with New -> Blueprint, then fill in the secret values it asks for.
+services:
+  - type: web
+    name: sportsfinder
+    runtime: python
+    plan: free
+    region: virginia   # same AWS region as the TiDB cluster (us-east-1), so database calls are fast
+    buildCommand: >-
+      pip install -r backend/requirements-web.txt &&
+      cd backend && python -c "from sportsfinder.retrieval.tidb import FastEmbedEmbedder; FastEmbedEmbedder()"
+    startCommand: cd backend && uvicorn sportsfinder.api.app:app --host 0.0.0.0 --port $PORT --proxy-headers
+    healthCheckPath: /api/index/stats
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: FASTEMBED_CACHE_PATH
+        value: /opt/render/project/src/.fastembed   # downloaded at build time, kept with the app
+      - key: SEARCH_BACKEND
+        value: tidb
+      - key: PUBLIC_MODE
+        value: "on"
+      - key: ASK_DAILY_LIMIT
+        value: "40"
+      - key: ASK_PER_MINUTE
+        value: "2"
+      - key: ASK_PER_DAY
+        value: "10"
+      - key: DB_SSL
+        value: "on"
+      - key: DB_PORT
+        value: "4000"
+      - key: DB_NAME
+        value: sports_ir
+      - key: LLM_PROVIDER
+        value: openai
+      - key: LLM_BASE_URL
+        value: https://api.groq.com/openai/v1
+      - key: LLM_MODEL
+        value: qwen/qwen3.8-27b
+      - key: LLM_REASONING_EFFORT
+        value: none
+      - key: DB_HOST
+        sync: false   # secret: asked for when the Blueprint is created
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: LLM_API_KEY
+        sync: false

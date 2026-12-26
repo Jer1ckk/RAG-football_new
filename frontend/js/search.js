@@ -298,7 +298,14 @@ async function loadIndexInfo() {
   const info = document.getElementById("index-info");
   try {
     const stats = await (await fetch("/api/index/stats")).json();
-    const count = stats.tfidf?.documents;
+    const count = stats.tfidf?.documents ?? stats.articles;
+    // Hide ranking methods this server does not offer (the hosted site has no TF-IDF index).
+    form.ownerDocument.querySelectorAll('input[name="method"]').forEach((radio) => {
+      const offered = stats.methods.includes(radio.value);
+      radio.hidden = !offered;
+      const label = form.ownerDocument.querySelector(`label[for="${radio.id}"]`);
+      if (label) label.hidden = !offered;
+    });
     if (count) document.getElementById("article-count").textContent = count.toLocaleString();
     const built = Object.values(stats.indexes).map((m) => m.built_at).sort().at(-1);
     info.textContent = `Index updated ${built ? timeAgo(built) : "at an unknown time"}. ${count?.toLocaleString() ?? "?"} articles, split into ${stats.indexes.vector?.chunks?.toLocaleString() ?? "?"} passages for vector search.`;

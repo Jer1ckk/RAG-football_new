@@ -126,6 +126,7 @@ a { color: inherit; }
   cursor: pointer;
 }
 
+.methods label[hidden] { display: none; }
 .methods label:hover { color: var(--chalk); }
 .methods input:checked + label { background: var(--chalk); color: var(--pitch); }
 .methods input:focus-visible + label { outline: 3px solid var(--floodlight); outline-offset: 1px; }

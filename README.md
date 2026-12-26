@@ -437,6 +437,39 @@ Two more scripts prepared the test data. **Do not run them on the finished data:
 
 `run_eval.py` is only meaningful with the project's original database. The relevance labels refer to article ids, and a fresh crawl assigns different ones.
 
+### Hosting online
+
+The local setup needs about 2 GB of memory and 2 GB of index files, more than free hosting offers. The hosted version moves the heavy parts into **TiDB Cloud**, a free MySQL-compatible database that also has vector search and BM25 full-text search. Everything below has a free plan without a credit card at the time of writing; check each service's current terms.
+
+| Part | Service |
+|---|---|
+| Articles, passages, embeddings, full-text index | TiDB Cloud Starter, in a region with full-text search (for example AWS N. Virginia; put the Render service in the same region) |
+| Website and API | Render free web service (`render.yaml`), about 230 MB of memory |
+| Hourly crawl and embedding of new passages | GitHub Actions (`.github/workflows/crawl.yml`) |
+| Answers | Groq, with `qwen/qwen3.8-27b` |
+
+What changes on the hosted site:
+
+- **BM25** is TiDB's full-text search over passages (each article scores as its best passage), not the article-level index built by `bm25.py`. **Vector** uses the same bge-small embeddings, computed with fastembed (ONNX) instead of PyTorch; the vectors are identical. **Hybrid** is the same RRF fusion.
+- **TF-IDF** and the **Index explorer** need the local index files, so the hosted site hides them. The evaluation results were made with the local indexes.
+- Render's free service sleeps after 15 minutes without visitors; the next visit takes about a minute.
+- Groq's free plan allows about 45 answers a day with this model, so public mode limits Ask (see [Environment variables](#8-environment-variables)).
+
+**Steps**
+
+1. **TiDB:** create a free Starter cluster, then a database `sports_ir`. Run `sql/001_mysql_storage.sql`, the `ALTER TABLE` part of `sql/003_article_dedup.sql`, and `sql/004_tidb_search.sql` in its SQL editor.
+2. **Copy your data** (once, from the computer that has it): add the `TIDB_*` values to `.env` (see `.env.example`), keep the local `DB_*` values, and run
+
+   ```powershell
+   python deploy/migrate_to_tidb.py
+   ```
+
+   It copies the articles and every passage with its embedding, so nothing is embedded again. It can be rerun safely.
+3. **GitHub Actions:** in the repository's **Settings → Secrets and variables → Actions**, add `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` (the TiDB values) and `SPORTSFINDER_CONTACT_EMAIL`. Run the **Crawl and sync** workflow once by hand to check it.
+4. **Render:** sign in with GitHub, choose **New → Blueprint** and select this repository. Enter `DB_HOST`, `DB_USER`, `DB_PASSWORD` (TiDB) and `LLM_API_KEY` (Groq) when asked.
+
+To try the hosted mode locally, install `backend/requirements-web.txt` and set `SEARCH_BACKEND=tidb`, `DB_SSL=on` and the TiDB values in `.env`.
+
 ## 8. Environment variables
 
 Settings live in `.env` in the project root. Git ignores this file; never commit it.
@@ -470,6 +503,15 @@ TOPUP=on
 | `OLLAMA_URL` | No | Default `http://localhost:11434` |
 | `REFRESH_MINUTES` | No | Minutes between automatic crawls. `0` turns them off. |
 | `TOPUP` | No | `off` disables the on-demand check during searches |
+| `SEARCH_BACKEND` | No | `tidb` serves search from TiDB Cloud instead of the local index files. See [Hosting online](#hosting-online). |
+| `DB_SSL` | No | `on` encrypts the database connection. Required by TiDB Cloud. |
+| `LLM_PROVIDER`, `LLM_BASE_URL`, `LLM_API_KEY` | No | `LLM_PROVIDER=openai` uses a hosted API such as Groq instead of Ollama |
+| `LLM_REASONING_EFFORT` | No | Sent to the hosted API. `none` turns off Qwen3's thinking on Groq. |
+| `PUBLIC_MODE` | No | `on` blocks hand-check edits and limits Ask (below) |
+| `ASK_PER_MINUTE`, `ASK_PER_DAY` | No | Public mode: answers per visitor. Defaults 2 and 10. |
+| `ASK_DAILY_LIMIT` | No | Public mode: answers for the whole site per day. `0` (default) means no limit. |
+| `ASK_CACHE_MINUTES` | No | Public mode: a repeated question reuses its answer for this long. Default 180. |
+| `ASK_PASSAGES` | No | Passages given to the language model per answer. Default 8. |
 
 Variables set in your terminal override `.env`.
 
@@ -579,11 +621,10 @@ Takes the same body and returns one JSON object per line (`application/x-ndjson`
 
 ### Security notes
 
-This app is meant for local use.
-
-- There are no user accounts and no rate limiting, and anyone who can reach the server can change hand-check grades. Do not expose it to the internet as it is.
-- Secrets are read from `.env`, and database queries use bound parameters for user-supplied values.
-- With a local Ollama, questions and article passages stay on your computer.
+- There are no user accounts. Without `PUBLIC_MODE=on`, there is no rate limiting and anyone who can reach the server can change hand-check grades, so only expose the app to the internet in public mode.
+- Public mode blocks hand-check edits (403) and limits Ask per visitor and per day (429). The limits are kept in memory and reset when the server restarts. A visitor is recognized by IP address, which a determined user can change; the site-wide daily limit still protects the language model quota.
+- Secrets are read from `.env` or the host's environment settings, and database queries use bound parameters for user-supplied values.
+- With a local Ollama, questions and article passages stay on your computer. With a hosted API (`LLM_PROVIDER=openai`), they are sent to that provider.
 
 ## 10. How the application works
 

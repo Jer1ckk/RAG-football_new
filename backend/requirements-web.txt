@@ -1,0 +1,10 @@
+# Slim install for the hosted web app (SEARCH_BACKEND=tidb): no torch, ChromaDB, Scrapy or scikit-learn.
+# The full backend/requirements.txt is still needed for crawling, indexing and local search.
+fastapi>=0.115,<1
+uvicorn[standard]>=0.30,<1
+PyMySQL[rsa]>=1.1,<2
+python-dotenv>=1,<2
+httpx>=0.27,<1
+numpy>=1.26,<3
+fastembed>=0.4,<1
+certifi

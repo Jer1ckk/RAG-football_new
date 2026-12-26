@@ -19,6 +19,21 @@ class DatabaseSettings:
     name: str
     user: str
     password: str
+    ssl: bool = False  # DB_SSL=on: encrypted, verified connection (required by TiDB Cloud)
+
+
+def ssl_enabled() -> bool:
+    load_dotenv(ENV_PATH, interpolate=False)
+    return os.getenv("DB_SSL", "").strip().lower() in {"on", "1", "true", "yes"}
+
+
+def ssl_options() -> dict:
+    """Extra pymysql.connect() arguments for DB_SSL=on: verify the server against certifi's CA bundle."""
+    if not ssl_enabled():
+        return {}
+    import certifi
+
+    return {"ssl": {"ca": certifi.where()}}
 
 
 def database_settings() -> DatabaseSettings:
@@ -34,4 +49,5 @@ def database_settings() -> DatabaseSettings:
         name=os.environ["DB_NAME"],
         user=os.environ["DB_USER"],
         password=os.environ["DB_PASSWORD"],
+        ssl=ssl_enabled(),
     )

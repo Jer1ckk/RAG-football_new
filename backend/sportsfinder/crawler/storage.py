@@ -8,6 +8,7 @@ from pathlib import Path
 import pymysql
 from dotenv import load_dotenv
 
+from sportsfinder.config import ssl_options
 from sportsfinder.dedup import content_hash, is_near_duplicate, title_key
 
 
@@ -58,6 +59,7 @@ class ArticleStorage:
                 read_timeout=10,
                 write_timeout=10,
                 init_command="SET SESSION time_zone = '+00:00'",
+                **ssl_options(),
             )
         except pymysql.MySQLError as error:
             raise RuntimeError(

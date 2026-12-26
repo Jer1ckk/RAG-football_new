@@ -15,12 +15,13 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from sportsfinder.config import INDEX_DIR, PROJECT_ROOT
+from sportsfinder.api.limits import AnswerCache, AskLimiter, LimitReached, client_ip
+from sportsfinder.config import ENV_PATH, INDEX_DIR, PROJECT_ROOT
 from sportsfinder.indexing.corpus import Article
 from sportsfinder.retrieval.base import Retriever
 
@@ -29,7 +30,7 @@ RESULTS_DIR = PROJECT_ROOT / "evaluation" / "results"
 SNIPPET_WORDS = 45
 RELOAD_CHECK_SECONDS = 10  # how often requests check whether the indexes changed on disk
 PAGE_SIZE = 10     # results per page in the frontend
-RAG_SOURCES = 8   # passages given to the LLM
+RAG_SOURCES = 8   # passages given to the LLM (ASK_PASSAGES overrides it)
 RAG_DEPTH = 15    # results searched to find them
 PASSAGE_WORDS = 300
 
@@ -53,6 +54,8 @@ class SearchEngine:
     # Returns something that changes when the index files change (manifest times); None = never reload.
     version: Callable[[], object] | None = None
     loaded_version: object = None
+    # Article and passage counts when there are no local index manifests (TiDB-hosted search)
+    stats: Callable[[], dict] | None = None
 
 
 def load_engine() -> SearchEngine:
@@ -86,6 +89,36 @@ def load_engine() -> SearchEngine:
         recency=lambda inner: RecencyRetriever(inner, published_lookup),
         passages=retrievers["vector"].best_passages,
         llm_factory=llm_from_env,
+    )
+
+
+def load_tidb_engine() -> SearchEngine:
+    """Search served by TiDB Cloud (SEARCH_BACKEND=tidb): no local index files, no torch or ChromaDB."""
+    from sportsfinder.indexing import corpus
+    from sportsfinder.rag.providers import llm_from_env
+    from sportsfinder.retrieval.hybrid import HybridRetriever
+    from sportsfinder.retrieval.recency import RecencyRetriever
+    from sportsfinder.retrieval.tidb import (Connections, FastEmbedEmbedder, TidbBM25Retriever,
+                                             TidbVectorRetriever, corpus_stats)
+
+    db = Connections(corpus.connect)
+    vector = TidbVectorRetriever(db, FastEmbedEmbedder())
+    retrievers = {"bm25": TidbBM25Retriever(db), "vector": vector}
+    retrievers["hybrid"] = HybridRetriever([retrievers["bm25"], vector])
+
+    def articles(ids: list[int]) -> dict[int, Article]:
+        return corpus.fetch_articles(db.get(), ids)
+
+    def published(ids: list[int]):
+        return {i: a.published_at for i, a in articles(ids).items()}
+
+    return SearchEngine(
+        retrievers=retrievers,
+        articles=articles,
+        recency=lambda inner: RecencyRetriever(inner, published),
+        passages=vector.best_passages,
+        llm_factory=llm_from_env,
+        stats=lambda: corpus_stats(db),
     )
 
 
@@ -147,9 +180,12 @@ class AskRequest(BaseModel):
     recency: bool = False
 
 
-def create_app(engine_factory: Callable[[], SearchEngine] = load_engine, refresher=None, topup=None) -> FastAPI:
+def create_app(engine_factory: Callable[[], SearchEngine] = load_engine, refresher=None, topup=None,
+               public: bool = False, limiter: AskLimiter | None = None, cache: AnswerCache | None = None,
+               rag_sources: int = RAG_SOURCES) -> FastAPI:
     """refresher: api.scheduler.Refresher for the hourly crawl + index update, or None.
-    topup: api.freshness.TopUp for on-demand checks during a search, or None."""
+    topup: api.freshness.TopUp for on-demand checks during a search, or None.
+    public: block hand-check edits. limiter, cache: Ask limits and repeated-answer cache, or None."""
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -250,7 +286,7 @@ def create_app(engine_factory: Callable[[], SearchEngine] = load_engine, refresh
             articles = {**articles, **recent_articles}
             search_ms += recent_ms
         # The page lists exactly the articles the LLM reads, numbered 1..n to match the citations.
-        top = [{**r, "rank": i} for i, r in enumerate(distinct_by_title(results)[:RAG_SOURCES], 1)]
+        top = [{**r, "rank": i} for i, r in enumerate(distinct_by_title(results)[:rag_sources], 1)]
         ids = [r["article_id"] for r in top]
         passages = e.passages(body.q, ids) if e.passages else {}
         sources = [
@@ -276,30 +312,62 @@ def create_app(engine_factory: Callable[[], SearchEngine] = load_engine, refresh
                 "model": answer.model, "error": answer.error,
                 "stale_note": answer.stale_note, "took_ms": round((time.perf_counter() - started) * 1000, 1)}
 
+    def allow_ask(request: Request) -> None:
+        """Count this question against the visitor's and the site's limits; 429 when one is reached."""
+        if limiter is None:
+            return
+        try:
+            limiter.check(client_ip(request.headers, request.client.host if request.client else None))
+        except LimitReached as reached:
+            raise HTTPException(429, str(reached)) from None
+
+    def cacheable(answer) -> bool:
+        return answer.text is not None and answer.error is None  # never keep a failure
+
     @app.post("/api/ask")
-    def ask(body: AskRequest):
+    def ask(body: AskRequest, request: Request):
         from sportsfinder.rag.answer import Answer, answer_question
 
+        key = AnswerCache.key(body.q, body.method, body.recency)
+        if cache is not None and (hit := cache.get(key)) is not None:
+            return {**hit["fields"], **hit["answer"], "cached": True}
+        allow_ask(request)
         started = time.perf_counter()
         results, sources, fields, llm, setup_error = prepare_ask(body)
         answer = answer_question(body.q, sources, llm) if llm else Answer(None, sources, error=setup_error)
+        if cache is not None and cacheable(answer):
+            cache.put(key, {"fields": fields, "answer": answer_fields(answer, started)})
         return {**fields, **answer_fields(answer, started), **freshness(body.q, results)}
 
     @app.post("/api/ask/stream")
-    def ask_stream(body: AskRequest):
+    def ask_stream(body: AskRequest, request: Request):
         """The same answer as /api/ask, as one JSON object per line: results, then token..., done, fresh."""
         from sportsfinder.rag.answer import Answer, stream_answer
 
-        started = time.perf_counter()
-        results, sources, fields, llm, setup_error = prepare_ask(body)  # before streaming, so bad requests still get a 400
+        key = AnswerCache.key(body.q, body.method, body.recency)
+        hit = cache.get(key) if cache is not None else None
+        if hit is None:
+            allow_ask(request)  # before streaming, so a refusal is a plain 429
+            started = time.perf_counter()
+            results, sources, fields, llm, setup_error = prepare_ask(body)  # before streaming, so bad requests still get a 400
 
         def events():
+            if hit is not None:  # a repeated question: replay the stored answer, no model call
+                yield {"type": "results", **hit["fields"]}
+                if hit["answer"]["answer"]:
+                    yield {"type": "token", "text": hit["answer"]["answer"]}
+                yield {"type": "done", **hit["answer"], "cached": True}
+                yield {"type": "fresh", "fresh": [], "freshness": None}
+                return
             yield {"type": "results", **fields}
             for part in stream_answer(body.q, sources, llm) if llm else [Answer(None, sources, error=setup_error)]:
                 if isinstance(part, str):
                     yield {"type": "token", "text": part}
                 else:
-                    yield {"type": "done", **answer_fields(part, started)}
+                    done = answer_fields(part, started)
+                    if cache is not None and cacheable(part):
+                        cache.put(key, {"fields": fields, "answer": done})
+                    yield {"type": "done", **done}
             yield {"type": "fresh", **freshness(body.q, results)}  # last: it may spend seconds checking the sites
 
         return StreamingResponse((json.dumps(e, ensure_ascii=False) + "\n" for e in events()),
@@ -307,11 +375,11 @@ def create_app(engine_factory: Callable[[], SearchEngine] = load_engine, refresh
 
     @app.get("/api/index/term/{word}")
     def term(word: str, limit: int = Query(10, ge=1, le=100)):
-        from sportsfinder.indexing.inspect import term_info
-
         e = engine()
         if e.tfidf is None:
             raise HTTPException(503, "TF-IDF index not loaded")
+        from sportsfinder.indexing.inspect import term_info  # needs scikit-learn: local mode only
+
         info = term_info(e.tfidf, word, limit)
         if info is None:
             raise HTTPException(400, f"{word!r} is not a single index term (stopword, too short, or several words)")
@@ -340,6 +408,8 @@ def create_app(engine_factory: Callable[[], SearchEngine] = load_engine, refresh
 
     @app.put("/api/handcheck/{index}")
     def grade(index: int, body: GradeRequest):
+        if public:
+            raise HTTPException(403, "Grades cannot be changed on the public site")
         path = handcheck_path()
         with handcheck_lock:
             fields, rows = read_handcheck(path)
@@ -367,20 +437,26 @@ def create_app(engine_factory: Callable[[], SearchEngine] = load_engine, refresh
 
     @app.get("/api/index/stats")
     def stats():
-        from sportsfinder.indexing.inspect import index_stats
-
         e = engine()
         manifests = {}
         for method in ("tfidf", "bm25", "vector"):
             path = e.index_dir / method / "manifest.json"
             if path.exists():
                 manifests[method] = json.loads(path.read_text(encoding="utf-8"))
+        if e.stats is not None:  # TiDB-hosted search: counts come from the database
+            counts = e.stats()
+            manifests = {k: v for k, v in counts.items() if isinstance(v, dict)}
         body = {"methods": sorted(e.retrievers), "indexes": manifests,
                 "loaded_at": e.loaded_at.isoformat(timespec="seconds")}
+        if e.stats is not None:
+            body["articles"] = counts.get("articles")
         if e.tfidf is not None:
+            from sportsfinder.indexing.inspect import index_stats  # needs scikit-learn: local mode only
+
             body["tfidf"] = index_stats(e.tfidf)
         body["refresh"] = refresher.status() if refresher is not None else None
         body["topup"] = topup.status() if topup is not None else None
+        body["ask_limits"] = limiter.status() if limiter is not None else None
         return body
 
     @app.get("/api/eval/results")
@@ -414,13 +490,29 @@ class NoCacheStaticFiles(StaticFiles):
 
 
 def _default_app() -> FastAPI:
+    """SEARCH_BACKEND=local (default): local index files, with crawling inside the app.
+    SEARCH_BACKEND=tidb: search served by TiDB; crawling runs elsewhere (GitHub Actions)."""
+    import os
+
+    from dotenv import load_dotenv
+
+    from sportsfinder.api.limits import public_mode
+
+    load_dotenv(ENV_PATH, interpolate=False)
+    public = public_mode()
+    protections = {"public": public, "limiter": AskLimiter.from_env() if public else None,
+                   "cache": AnswerCache.from_env() if public else None,
+                   "rag_sources": int(os.getenv("ASK_PASSAGES", "").strip() or RAG_SOURCES)}
+    if os.getenv("SEARCH_BACKEND", "local").strip().lower() == "tidb":
+        return create_app(load_tidb_engine, **protections)
+
     from sportsfinder.api.freshness import TopUp
     from sportsfinder.api.scheduler import Refresher, update_indexes
 
     def update_soon() -> None:  # new articles found by a top-up: index them fully in the background
         threading.Thread(target=update_indexes, name="topup-update", daemon=True).start()
 
-    return create_app(refresher=Refresher.from_env(), topup=TopUp.from_env(on_new=update_soon))
+    return create_app(refresher=Refresher.from_env(), topup=TopUp.from_env(on_new=update_soon), **protections)
 
 
 app = _default_app()
