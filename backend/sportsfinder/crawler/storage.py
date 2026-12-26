@@ -45,35 +45,26 @@ class ArticleStorage:
         except ValueError:
             raise ValueError("DB_PORT must be an integer from 1 to 65535.") from None
 
-        database = os.environ["DB_NAME"]
-        try:
-            self.connection = pymysql.connect(
-                host=os.environ["DB_HOST"],
-                port=port,
-                user=os.environ["DB_USER"],
-                password=os.environ["DB_PASSWORD"],
-                database=database,
-                charset="utf8mb4",
-                autocommit=True,
-                connect_timeout=5,
-                read_timeout=10,
-                write_timeout=10,
-                init_command="SET SESSION time_zone = '+00:00'",
-                **ssl_options(),
-            )
-        except pymysql.MySQLError as error:
-            raise RuntimeError(
-                f"MySQL connection failed (error {error.args[0]}). "
-                "Check the server and DB_HOST, DB_PORT, DB_NAME, DB_USER and DB_PASSWORD in .env."
-            ) from None
+        self._settings = dict(
+            host=os.environ["DB_HOST"],
+            port=port,
+            user=os.environ["DB_USER"],
+            password=os.environ["DB_PASSWORD"],
+            database=os.environ["DB_NAME"],
+            charset="utf8mb4",
+            autocommit=True,
+            connect_timeout=10,
+            read_timeout=30,
+            write_timeout=30,
+            init_command="SET SESSION time_zone = '+00:00'",
+            **ssl_options(),
+        )
+        self._lock = sha256(f"sportsfinder:{os.environ['DB_NAME']}:{source}".encode()).hexdigest()
+        self.connection = None
+        self._open()
 
         try:
-            # The connection owns the lock until close, including after an interrupted crawl.
-            lock = sha256(f"sportsfinder:{database}:{source}".encode()).hexdigest()
             with self.connection.cursor() as cursor:
-                cursor.execute("SELECT GET_LOCK(%s, 0)", (lock,))
-                if cursor.fetchone() != (1,):
-                    raise RuntimeError(f"Another crawl is running for {source}.")
                 cursor.execute("SELECT normalized_url, title_key, content_hash FROM articles LIMIT 0")
                 cursor.execute(
                     """INSERT INTO crawl_state (source, status) VALUES (%s, 'running')
@@ -95,18 +86,51 @@ class ArticleStorage:
             self.close()
             raise
 
+    def _open(self, wait: int = 0) -> None:
+        """Connect and take the per-source lock; the connection owns the lock until it closes."""
+        try:
+            self.connection = pymysql.connect(**self._settings)
+        except pymysql.MySQLError as error:
+            raise RuntimeError(
+                f"MySQL connection failed (error {error.args[0]}). "
+                "Check the server and DB_HOST, DB_PORT, DB_NAME, DB_USER and DB_PASSWORD in .env."
+            ) from None
+        try:
+            with self.connection.cursor() as cursor:
+                cursor.execute("SELECT GET_LOCK(%s, %s)", (self._lock, wait))
+                if cursor.fetchone() != (1,):
+                    raise RuntimeError(f"Another crawl is running for {self.source}.")
+        except Exception:
+            self.close()
+            raise
+
+    def _run(self, sql: str, params: tuple, fetch: str | None = None):
+        """Run one statement; if the connection dropped (hosted databases close idle or slow ones),
+        reconnect once and retry. A retried INSERT is safe: the unique keys reject a second copy."""
+        for attempt in (1, 2):
+            try:
+                with self.connection.cursor() as cursor:
+                    cursor.execute(sql, params)
+                    if fetch == "one":
+                        return cursor.fetchone()
+                    if fetch == "all":
+                        return cursor.fetchall()
+                    return None
+            except (pymysql.err.OperationalError, pymysql.err.InterfaceError):
+                if attempt == 2:
+                    raise
+                self.close()
+                self._open(wait=30)  # the server may not have released the dropped session's lock yet
+
     def find(self, normalized_url: str) -> tuple[str, datetime | None] | None:
-        with self.connection.cursor() as cursor:
-            cursor.execute(
-                "SELECT source, published_at FROM articles WHERE normalized_url = %s", (normalized_url,)
-            )
-            return cursor.fetchone()
+        return self._run(
+            "SELECT source, published_at FROM articles WHERE normalized_url = %s", (normalized_url,), "one"
+        )
 
     def is_duplicate(self, key: str, content: str) -> bool:
         """A stored article has the same cleaned title and nearly the same text."""
-        with self.connection.cursor() as cursor:
-            cursor.execute("SELECT content FROM articles WHERE title_key = %s", (key,))
-            return any(is_near_duplicate(content, other) for (other,) in cursor.fetchall())
+        rows = self._run("SELECT content FROM articles WHERE title_key = %s", (key,), "all")
+        return any(is_near_duplicate(content, other) for (other,) in rows)
 
     def insert(
         self, title: str, content: str, published: datetime | None, url: str, normalized_url: str
@@ -116,34 +140,33 @@ class ArticleStorage:
         if self.is_duplicate(key, content):
             self.duplicates_skipped += 1
             return False
-        with self.connection.cursor() as cursor:
-            try:
-                cursor.execute(
-                    """INSERT INTO articles
-                       (title, content, published_at, source, url, normalized_url, title_key, content_hash)
-                       VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
-                    (title, content, published, self.source, url, normalized_url, key, content_hash(content)),
-                )
-            except pymysql.IntegrityError as error:
-                if error.args[0] != 1062:
-                    raise
-                return False
+        try:
+            self._run(
+                """INSERT INTO articles
+                   (title, content, published_at, source, url, normalized_url, title_key, content_hash)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
+                (title, content, published, self.source, url, normalized_url, key, content_hash(content)),
+            )
+        except pymysql.IntegrityError as error:
+            if error.args[0] != 1062:
+                raise
+            return False
         return True
 
     def finish(self, complete: bool, latest: datetime | None) -> None:
-        with self.connection.cursor() as cursor:
-            if complete:
-                cursor.execute(
-                    """UPDATE crawl_state SET latest_published_at = %s,
-                       last_successful_crawl_at = UTC_TIMESTAMP(), status = 'success'
-                       WHERE source = %s""",
-                    (latest, self.checkpoint_source),
-                )
-            else:
-                cursor.execute(
-                    "UPDATE crawl_state SET status = 'partial' WHERE source = %s", (self.checkpoint_source,)
-                )
+        if complete:
+            self._run(
+                """UPDATE crawl_state SET latest_published_at = %s,
+                   last_successful_crawl_at = UTC_TIMESTAMP(), status = 'success'
+                   WHERE source = %s""",
+                (latest, self.checkpoint_source),
+            )
+        else:
+            self._run("UPDATE crawl_state SET status = 'partial' WHERE source = %s", (self.checkpoint_source,))
 
     def close(self) -> None:
-        if self.connection.open:
-            self.connection.close()
+        if self.connection is not None and self.connection.open:
+            try:
+                self.connection.close()
+            except pymysql.MySQLError:
+                pass
