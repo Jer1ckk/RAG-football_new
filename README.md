@@ -465,10 +465,30 @@ What changes on the hosted site:
    ```
 
    It copies the articles and every passage with its embedding, so nothing is embedded again. It can be rerun safely.
-3. **GitHub Actions:** in the repository's **Settings → Secrets and variables → Actions**, add `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` (the TiDB values) and `SPORTSFINDER_CONTACT_EMAIL`. Run the **Crawl and sync** workflow once by hand to check it.
+3. **GitHub Actions:** in the repository's **Settings → Secrets and variables → Actions → Secrets**, add five **repository secrets**, one at a time (**New repository secret**; the name in one box, only the value in the other, no `=` or quotes):
+
+   | Name | Value |
+   |---|---|
+   | `DB_HOST` | the `TIDB_HOST` value |
+   | `DB_NAME` | `sports_ir` |
+   | `DB_USER` | the `TIDB_USER` value |
+   | `DB_PASSWORD` | the `TIDB_PASSWORD` value |
+   | `SPORTSFINDER_CONTACT_EMAIL` | your contact email |
+
+   Then open **Actions → Crawl and sync → Run workflow** once to check it. An error such as `Set DB_NAME, DB_USER in .env or the environment` means those secrets are missing or misnamed.
 4. **Render:** sign in with GitHub, choose **New → Blueprint** and select this repository. Enter `DB_HOST`, `DB_USER`, `DB_PASSWORD` (TiDB) and `LLM_API_KEY` (Groq) when asked.
 
 To try the hosted mode locally, install `backend/requirements-web.txt` and set `SEARCH_BACKEND=tidb`, `DB_SSL=on` and the TiDB values in `.env`.
+
+**Running it**
+
+- **Who does what:** every hour GitHub Actions crawls new articles into TiDB, splits them into passages and embeds them (`tidb-sync`). Render only embeds the visitor's question. This keeps running while Render sleeps and while your own computer is off.
+- **Local and hosted data are separate:** the hourly crawl updates TiDB only. The local MySQL database and `indexes/` (including ChromaDB) change only when you crawl and index on your own computer.
+- **Sleeping:** to keep the site awake, have a free uptime monitor such as UptimeRobot request `https://<your-site>.onrender.com/api/index/stats` every 5 minutes. Render's free plan gives 750 hours a month, enough for one service awake all the time, but not two.
+- **Scheduled runs stop after 60 days without commits:** GitHub disables scheduled workflows in inactive repositories and emails you first. Re-enable it under **Actions → Crawl and sync**, or push any commit.
+- **Free limits:** TiDB Starter allows 5 GB of storage and 50 million Request Units a month (the full dataset uses about 0.4 GB). Past the Request Unit limit the database is slowed until the next month, not billed. Groq's limits are covered above.
+- **Dropped connections:** hosted databases sometimes close connections; the crawler reconnects once and retries.
+- **Changing the TiDB password:** update it in three places: `.env`, the GitHub secret `DB_PASSWORD` and the Render variable `DB_PASSWORD`.
 
 ## 8. Environment variables
 
